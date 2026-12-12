@@ -38,7 +38,7 @@ import { stripArchiveExtension } from './lib/fileImport';
 import { appendImages, importBackupZip, importFiles, mergeImages, revokeImageUrls, type ImportResult } from './lib/importFiles';
 import { buildTranslationQueue, getSpreadStartIndex, getVisibleIndices } from './lib/pageLayout';
 import { normalizeEllipsis } from './lib/ellipsis';
-import { isTranslatedPage, translationsOnly, type PaintShape } from './lib/paint';
+import { isPaint, isTranslatedPage, translationsOnly } from './lib/paint';
 import { rereadBubble, retranslateText, shortenTranslation, translateRegion } from './lib/translatePage';
 import { buildCorrectionSection, loadCorrections, mergeCorrections, saveCorrections } from './lib/corrections';
 import { filterCandidates } from './lib/glossaryCandidates';
@@ -414,18 +414,14 @@ function App() {
   };
 
   /** 흰색 덧칠 (번역 없이 가리기). 번역 전 페이지에 그리면 그 페이지는 그대로 자동 번역 대상 */
-  const handleCreatePaint = (imgIndex: number, box: Box2d, shape: PaintShape) => {
+  const handleCreatePaint = (imgIndex: number, box: Box2d) => {
     const key = keyOf(imgIndex);
     const pending = !isTranslatedPage(translationCache[key]);
     const paint: TranslationResult = {
-      id: crypto.randomUUID(), box_2d: box, original_text: '', translated_text: '', is_edited_box: true, paint: shape,
+      id: crypto.randomUUID(), box_2d: box, original_text: '', translated_text: '', is_edited_box: true, paint: 'rect',
       ...(pending ? { paint_pending: true } : {}),
     };
     updatePageResults(key, results => [...results, paint], { createIfMissing: true, undoable: true });
-  };
-
-  const handleSetPaintShape = (imgIndex: number, id: string, shape: PaintShape) => {
-    updatePageResults(keyOf(imgIndex), results => results.map(r => (r.id === id ? { ...r, paint: shape } : r)), { undoable: true });
   };
 
   /** 덧칠은 묻지 않고 지움 (Ctrl·⌘+Z로 되돌릴 수 있음). 덧칠만 있던 번역 전 페이지가 비면 기록도 지움 */
@@ -460,7 +456,12 @@ function App() {
 
   /** 덮는 흰 상자의 모서리 둥글기를 말풍선마다 (영역 수정 중 노란 손잡이). wholePage: Shift를 누른 채 놓으면 그 페이지의 모든 말풍선에 */
   const handleSetCornerRadius = (imgIndex: number, id: string, ratio: number, wholePage = false) => {
-    updatePageResults(keyOf(imgIndex), results => results.map(r => (wholePage || r.id === id ? { ...r, corner_radius: ratio } : r)), { undoable: true });
+    // Shift로 페이지 전체에 적용할 때는 같은 종류끼리만 (번역 상자 ↔ 흰색 덧칠)
+    updatePageResults(keyOf(imgIndex), results => {
+      const target = results.find(r => r.id === id);
+      const sameKind = (r: TranslationResult) => !!target && isPaint(r) === isPaint(target);
+      return results.map(r => (r.id === id || (wholePage && sameKind(r)) ? { ...r, corner_radius: ratio } : r));
+    }, { undoable: true });
   };
 
   /** 작은 딱지 위치를 직접 옮김. null이면 자동 배치로 되돌림 */
@@ -990,7 +991,6 @@ function App() {
                 onReread={handleReread}
                 onCreateBox={handleCreateBox}
                 onCreatePaint={handleCreatePaint}
-                onSetPaintShape={handleSetPaintShape}
                 onDeletePaint={handleDeletePaint}
                 onDownloadPage={handleDownloadPage}
                 footer={

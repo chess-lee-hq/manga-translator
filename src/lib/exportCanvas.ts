@@ -2,7 +2,7 @@ import { effectiveDisplayMode, layoutTags, TAG_STYLE, wantsBubbleFit } from './b
 import { BUBBLE_FIT, fillOutline, fontFloor, planBubble, uniformFontTargets, type BubbleFit } from './bubbleLayout';
 import { glyphMaskCanvas } from './glyphMaskImage';
 import { inkCenterShiftEm } from './koreanLineBreak';
-import { DIAMOND_POINTS, isPaint, translationsOnly } from './paint';
+import { isPaint, paintRadiusPx, translationsOnly } from './paint';
 import { detectPageBubbleShapes, type BubbleDetection } from './bubbleShape';
 import type { TranslationResult } from './gemini';
 import { loadImage } from './imageUtils';
@@ -159,7 +159,7 @@ function drawVerticalColumns(ctx: CanvasRenderingContext2D, layout: VerticalLayo
   });
 }
 
-/** 흰색 덧칠: 그린 자리 그대로 흰 네모·마름모 (화면 MangaViewer와 같은 모양) */
+/** 흰색 덧칠: 그린 자리 그대로 흰 네모, 모서리는 고른 둥글기 (화면 MangaViewer와 같은 모양) */
 function drawPaints(ctx: CanvasRenderingContext2D, paints: TranslationResult[], width: number, height: number) {
   if (paints.length === 0) return;
   ctx.save();
@@ -171,14 +171,9 @@ function drawPaints(ctx: CanvasRenderingContext2D, paints: TranslationResult[], 
     const w = ((xmax - xmin) / 1000) * width;
     const h = ((ymax - ymin) / 1000) * height;
     if (!(w > 0 && h > 0)) continue;
-    if (paint.paint === 'diamond') {
-      ctx.beginPath();
-      DIAMOND_POINTS.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(x + px * w, y + py * h) : ctx.lineTo(x + px * w, y + py * h)));
-      ctx.closePath();
-      ctx.fill();
-    } else {
-      ctx.fillRect(x, y, w, h);
-    }
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, paintRadiusPx(paint, w, h));
+    ctx.fill();
   }
   ctx.restore();
 }

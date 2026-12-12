@@ -1,4 +1,4 @@
-import { Diamond, Download, Languages, Square } from 'lucide-react';
+import { Download, Languages, Square } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { getCacheKey } from '../hooks/useTranslationCache';
 import { useBubbleShapes } from '../hooks/useBubbleShapes';
@@ -7,7 +7,7 @@ import { BUBBLE_FIT, bubbleCapacity, fontFloor, planBubble, uniformFontTargets, 
 import { NO_BUBBLE_FAILURES, type BubbleDetection, type BubbleShape } from '../lib/bubbleShape';
 import { boxStyleFor, cornerRadiusPx, createTextMeasurer, estimateFontRatios, getDisplayBox, layoutVerticalText, OVERLAY_STYLE, resolveTextDirection, VIEWER_CHROME_PX } from '../lib/overlayLayout';
 import { getOverlayFontVersion, subscribeOverlayFont } from '../lib/translationOptions';
-import { DIAMOND_CLIP_PATH, isPaint, translationsOnly, type PaintShape } from '../lib/paint';
+import { isPaint, paintRadiusPx, translationsOnly } from '../lib/paint';
 import { BubbleFitText } from './BubbleFitText';
 import { GlyphMaskOverlay } from './GlyphMaskOverlay';
 import { VerticalBubbleText } from './VerticalBubbleText';
@@ -45,9 +45,8 @@ interface MangaViewerProps {
   /** 원문을 잘못 읽었을 때 이미지에서 고해상도로 다시 읽기 */
   onReread: (imgIndex: number, id: string) => void;
   onCreateBox: (imgIndex: number, box: Box2d) => void;
-  /** 영역 수정에서 번역 없이 흰 네모·마름모로 덮기 */
-  onCreatePaint: (imgIndex: number, box: Box2d, shape: PaintShape) => void;
-  onSetPaintShape: (imgIndex: number, id: string, shape: PaintShape) => void;
+  /** 영역 수정에서 번역 없이 흰 네모로 덮기 */
+  onCreatePaint: (imgIndex: number, box: Box2d) => void;
   onDeletePaint: (imgIndex: number, id: string) => void;
   onDownloadPage: (imgIndex: number) => void;
   footer: ReactNode;
@@ -85,7 +84,7 @@ function toPageCoords(e: React.PointerEvent<HTMLElement>) {
 export function MangaViewer({
   images, visibleIndices, viewMode, scriptStyle, scale, onScaleChange, isEditingBoxes, translationCache,
   hoveredBubble, onHoverBubble, onBoxChange, onToggleDisplayMode, onSetTextDirection,
-  onSetTagPosition, onSetTagScale, onResetTag, onDelete, onSetBubbleFit, onSetCornerRadius, onShorten, onReread, onCreateBox, onCreatePaint, onSetPaintShape, onDeletePaint, onDownloadPage, footer,
+  onSetTagPosition, onSetTagScale, onResetTag, onDelete, onSetBubbleFit, onSetCornerRadius, onShorten, onReread, onCreateBox, onCreatePaint, onDeletePaint, onDownloadPage, footer,
 }: MangaViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   // 작은 딱지 배치에 페이지의 실제 px 크기가 필요 (페이지 높이 = (화면 높이 - 250px) × 배율)
@@ -130,8 +129,8 @@ export function MangaViewer({
   };
   const [isPanning, setIsPanning] = useState(false);
   const [drawingBox, setDrawingBox] = useState<DrawingBox | null>(null);
-  /** 영역 수정에서 끌어 그릴 때 만들 것: 새 번역 영역 / 흰 네모 / 흰 마름모 */
-  const [drawTool, setDrawTool] = useState<'translate' | PaintShape>('translate');
+  /** 영역 수정에서 끌어 그릴 때 만들 것: 새 번역 영역 / 흰 네모 */
+  const [drawTool, setDrawTool] = useState<'translate' | 'paint'>('translate');
 
   // Ctrl/⌘ + 휠(트랙패드 핀치) 확대. React의 onWheel은 passive라 preventDefault가 안 돼 브라우저 화면까지 같이 확대됐음
   useEffect(() => {
@@ -176,8 +175,7 @@ export function MangaViewer({
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-0.5 bg-gray-900/90 text-white rounded-full shadow-lg p-1 text-xs font-medium">
           {([
             ['translate', '번역 영역', <Languages key="t" size={14} />, '끌어서 새 번역 영역 만들기 (그 자리를 번역)'],
-            ['rect', '흰 네모', <Square key="r" size={14} />, '끌어서 흰 네모로 덮기 — 번역 없이 그 자리를 가림'],
-            ['diamond', '흰 마름모', <Diamond key="d" size={14} />, '끌어서 흰 마름모로 덮기 — 번역 없이 그 자리를 가림'],
+            ['paint', '흰 네모', <Square key="r" size={14} />, '끌어서 흰 네모로 덮기 — 번역 없이 그 자리를 가림 (모서리는 노란 손잡이로 둥글게)'],
           ] as const).map(([tool, label, icon, title]) => (
             <button
               key={tool}
@@ -264,7 +262,7 @@ export function MangaViewer({
                             const minSize = drawTool === 'translate' ? 20 : 6;
                             if (xmax - xmin < minSize || ymax - ymin < minSize) return;
                             if (drawTool === 'translate') onCreateBox(imgIndex, [ymin, xmin, ymax, xmax]);
-                            else onCreatePaint(imgIndex, [ymin, xmin, ymax, xmax], drawTool);
+                            else onCreatePaint(imgIndex, [ymin, xmin, ymax, xmax]);
                           }}
                           onPointerLeave={() => {
                             if (isDrawingHere) setDrawingBox(null);
@@ -280,7 +278,6 @@ export function MangaViewer({
                             top: `${Math.min(drawingBox.startY, drawingBox.currentY) / 10}%`,
                             width: `${Math.abs(drawingBox.currentX - drawingBox.startX) / 10}%`,
                             height: `${Math.abs(drawingBox.currentY - drawingBox.startY) / 10}%`,
-                            ...(drawTool === 'diamond' ? { clipPath: DIAMOND_CLIP_PATH, outline: 'none' } : {}),
                           }}
                         />
                       )}
@@ -300,23 +297,19 @@ export function MangaViewer({
                       />
 
                       {results.map((result, bubbleIndex) => {
-                        // 흰색 덧칠: 그린 자리 그대로 흰 네모·마름모 (번역문보다 아래, 대본 보기에서도 보임)
+                        // 흰색 덧칠: 그린 자리 그대로 흰 네모 (번역문보다 아래, 대본 보기에서도 보임). 모서리는 처음엔 뾰족, 노란 손잡이로 둥글게
                         if (isPaint(result)) {
                           const [pTop, pLeft, pBottom, pRight] = result.box_2d;
-                          const paintBox = (
-                            <div
-                              className="absolute inset-0 bg-white pointer-events-none"
-                              style={result.paint === 'diamond' ? { clipPath: DIAMOND_CLIP_PATH } : undefined}
-                            />
-                          );
+                          const paintRadius = paintRadiusPx(result, ((pRight - pLeft) / 1000) * pageWidth, ((pBottom - pTop) / 1000) * pageHeight);
+                          const paintBox = <div className="absolute inset-0 bg-white pointer-events-none" style={{ borderRadius: paintRadius }} />;
                           if (isEditingBoxes) {
                             return (
                               <BoxEditor
                                 key={result.id}
                                 initialBox={result.box_2d}
                                 onChange={(newBox: Box2d) => onBoxChange(imgIndex, result.id, newBox)}
-                                paintShape={result.paint}
-                                onTogglePaintShape={() => onSetPaintShape(imgIndex, result.id, result.paint === 'diamond' ? 'rect' : 'diamond')}
+                                cornerRadiusPx={paintRadius}
+                                onCornerRadiusChange={(ratio, wholePage) => onSetCornerRadius(imgIndex, result.id, ratio, wholePage)}
                                 onDelete={() => onDeletePaint(imgIndex, result.id)}
                                 deleteTitle="이 흰색 덧칠 지우기"
                               >
