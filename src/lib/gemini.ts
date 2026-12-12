@@ -47,6 +47,10 @@ export interface TranslationResult {
    * 표시를 지운 글이 translated_text와 같을 때만 씀 — 번역문을 고치면 자동으로 무시됨
    */
   line_hints?: string;
+  /** 흰색 덧칠(번역 없이 가리기) — 있으면 번역 항목이 아님 (lib/paint.ts) */
+  paint?: 'rect' | 'diamond';
+  /** 번역 전 페이지에 그린 덧칠 (그 페이지는 아직 자동 번역 대상). 번역 결과가 들어오면 지워짐 */
+  paint_pending?: boolean;
 }
 
 /** API가 돌려준 가공 전 결과 (앱에서 id를 붙이기 전) */

@@ -1,6 +1,7 @@
 import { TAG_SCALE_MAX, TAG_SCALE_MIN } from './bubbleDisplay';
 import { normalizeEllipsis } from './ellipsis';
 import { extractBreakHints, layoutTextOf } from './koreanLineBreak';
+import { isPaint } from './paint';
 import { isTextMask } from './textPixels';
 import type { TranslationResult } from './gemini';
 
@@ -27,10 +28,11 @@ export function sanitizeResults(value: unknown): TranslationResult[] | null {
   if (!Array.isArray(value)) return null;
   return value
     .filter((r): r is Partial<TranslationResult> => !!r && typeof r === 'object' && isValidBox((r as TranslationResult).box_2d))
-    .filter(r => typeof r.translated_text === 'string' && r.translated_text.trim() !== '')
+    // 흰색 덧칠은 번역문이 없어도 남김
+    .filter(r => isPaint(r) || (typeof r.translated_text === 'string' && r.translated_text.trim() !== ''))
     .map(r => {
       // AI 응답의 "|"(줄바꿈 추천)는 번역문에서 떼어 line_hints로 (예전 기록의 line_hints는 번역문과 맞을 때만 유지)
-      const { text, hints } = extractBreakHints(normalizeEllipsis(r.translated_text as string));
+      const { text, hints } = extractBreakHints(normalizeEllipsis(typeof r.translated_text === 'string' ? r.translated_text : ''));
       const kept = hints ?? (typeof r.line_hints === 'string' && layoutTextOf({ translated_text: text, line_hints: r.line_hints }) !== text ? r.line_hints : undefined);
       return {
         ...r,
@@ -49,6 +51,8 @@ export function sanitizeResults(value: unknown): TranslationResult[] | null {
         review: typeof r.review === 'string' && r.review ? r.review : undefined,
         ocr_text: typeof r.ocr_text === 'string' ? r.ocr_text : undefined,
         text_mask: isTextMask(r.text_mask) ? r.text_mask : undefined,
+        paint: isPaint(r) ? r.paint : undefined,
+        paint_pending: isPaint(r) && r.paint_pending === true ? true : undefined,
         corner_radius: typeof r.corner_radius === 'number' && Number.isFinite(r.corner_radius) ? Math.min(0.5, Math.max(0, r.corner_radius)) : undefined,
       };
     });

@@ -1,3 +1,4 @@
+import { isPaint } from '../lib/paint';
 import { useEffect, useRef, useState } from 'react';
 import { loadImage } from '../lib/imageUtils';
 import { recognizeBoxes } from '../lib/mangaOcr';
@@ -18,7 +19,7 @@ interface Options {
 
 /** 아직 번역이 들어오지 않은 임시 말풍선은 건너뜀 */
 const isPending = (result: TranslationResult) => result.translated_text === '번역 중...' || result.original_text === '...';
-const needsCheck = (result: TranslationResult) => result.ocr_text === undefined && !isPending(result);
+const needsCheck = (result: TranslationResult) => !isPaint(result) && result.ocr_text === undefined && !isPending(result);
 
 /**
  * 로컬 OCR 교차 검증 (API 비용 없음).

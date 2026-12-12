@@ -1,3 +1,4 @@
+import { isPaint, isTranslatedPage, translationsOnly } from '../lib/paint';
 import { AlertTriangle, BookOpen, Check, Edit2, GripVertical, Key, Languages, Loader2, MessageSquareText, RefreshCw, ScanText, Trash2, X, ZapOff } from 'lucide-react';
 import { useState } from 'react';
 import { getCacheKey } from '../hooks/useTranslationCache';
@@ -59,7 +60,7 @@ export function ScriptPanel({
   // 2장 모드에서 말풍선 번호를 앞 페이지에 이어서 매기기 위한 페이지별 시작 번호
   const bubbleOffsets = visibleIndices.reduce<number[]>((offsets, _imgIndex, n) => {
     const prevResults = n === 0 ? undefined : translationCache[getCacheKey(images[visibleIndices[n - 1]].file)];
-    offsets.push(n === 0 ? 0 : offsets[n - 1] + (prevResults?.length ?? 0));
+    offsets.push(n === 0 ? 0 : offsets[n - 1] + translationsOnly(prevResults ?? []).length);
     return offsets;
   }, []);
 
@@ -82,8 +83,10 @@ export function ScriptPanel({
           const key = getCacheKey(images[imgIndex].file);
           const results = translationCache[key];
           const offset = bubbleOffsets[n];
+          // 흰색 덧칠은 대본에 넣지 않음 (번호도 번역 항목끼리만)
+          const numberOf = new Map(translationsOnly(results ?? []).map((r, i) => [r.id, i]));
 
-          if (!results) {
+          if (!results || !isTranslatedPage(results)) {
             const pageError = pageErrors[key];
             return (
               <div key={`loading-${imgIndex}`} className="flex flex-col items-center justify-center py-10 px-4 text-center text-gray-400">
@@ -124,7 +127,7 @@ export function ScriptPanel({
             );
           }
 
-          if (results.length === 0) {
+          if (numberOf.size === 0) {
             return (
               <div key={`empty-${imgIndex}`} className="py-8 flex flex-col items-center justify-center text-gray-400">
                 <span className="text-sm mb-3">Page {imgIndex + 1}: 번역된 텍스트가 없습니다.</span>
@@ -150,6 +153,7 @@ export function ScriptPanel({
               )}
 
               {results.map((result, bubbleIndex) => {
+                if (isPaint(result)) return null;
                 const isHovered = hoveredBubble?.imageIndex === imgIndex && hoveredBubble?.bubbleIndex === bubbleIndex;
                 const isDragged = draggedItem?.imgIndex === imgIndex && draggedItem?.itemIndex === bubbleIndex;
                 const isPending = pendingBubbleIds.has(result.id);
@@ -183,7 +187,7 @@ export function ScriptPanel({
                     <div className={`flex items-center justify-center w-6 h-6 rounded-full shrink-0 text-xs font-bold mt-0.5 transition-colors ${
                       isHovered ? 'bg-yellow-400 text-yellow-900 shadow-sm' : 'bg-gray-200 text-gray-600'
                     }`}>
-                      {offset + bubbleIndex + 1}
+                      {offset + (numberOf.get(result.id) ?? bubbleIndex) + 1}
                     </div>
                     <div className="flex flex-col flex-1">
                       {editingBubble?.id === result.id ? (

@@ -1,3 +1,4 @@
+import { isTranslatedPage } from '../lib/paint';
 import { useEffect, useRef, useState } from 'react';
 import { prewarmDetection, translatePage, translatePageBatch } from '../lib/translatePage';
 import { buildContextInstruction, collectRecentPairs, recentPairLimit } from '../lib/translationContext';
@@ -182,7 +183,7 @@ export function useTranslationQueue({ images, queue, visibleIndices, settings, t
       const key = getCacheKey(images[i].file);
       const failure = pageErrors[key];
       // 같은 키로 이미 실패한 페이지는 자동으로 다시 부르지 않음 (반복 실패·과금 방지). 키를 바꾸거나 '다시 시도'로 재요청
-      return !translationCache[key] && !inFlightRef.current.has(key) && !(failure && failure.credential === credential);
+      return !isTranslatedPage(translationCache[key]) && !inFlightRef.current.has(key) && !(failure && failure.credential === credential);
     });
 
     if (missingIndices.length === 0) return;
@@ -215,7 +216,7 @@ export function useTranslationQueue({ images, queue, visibleIndices, settings, t
   useEffect(() => {
     if (!ready || !isCredentialSettled || !currentKey || images.length === 0) return;
     const targets = queue
-      .filter(i => images[i] && !translationCache[getCacheKey(images[i].file)])
+      .filter(i => images[i] && !isTranslatedPage(translationCache[getCacheKey(images[i].file)]))
       .slice(0, visibleIndices.length + PREWARM_AHEAD_PAGES)
       .map(i => images[i]);
     if (targets.length === 0) return;

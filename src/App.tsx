@@ -38,6 +38,7 @@ import { stripArchiveExtension } from './lib/fileImport';
 import { appendImages, importBackupZip, importFiles, mergeImages, revokeImageUrls, type ImportResult } from './lib/importFiles';
 import { buildTranslationQueue, getSpreadStartIndex, getVisibleIndices } from './lib/pageLayout';
 import { normalizeEllipsis } from './lib/ellipsis';
+import { isTranslatedPage, translationsOnly, type PaintShape } from './lib/paint';
 import { rereadBubble, retranslateText, shortenTranslation, translateRegion } from './lib/translatePage';
 import { buildCorrectionSection, loadCorrections, mergeCorrections, saveCorrections } from './lib/corrections';
 import { filterCandidates } from './lib/glossaryCandidates';
@@ -48,7 +49,7 @@ import { shortcutFor } from './lib/keyboardShortcuts';
 import { setUsageWork } from './lib/usageLog';
 import { setPromptCacheScope } from './lib/requestTuning';
 import { carryOverWorkData, listKnownWorks, loadWorkAliases, migrateLegacyWorkData, rememberWork, resolveWork, setWorkAlias } from './lib/workIdentity';
-import type { Box2d, GeminiVersion, HoveredBubble, MainEngine, OpenAiVersion, ScriptStyle, TranslationSettings, UploadedImage, ViewMode } from './types';
+import type { Box2d, GeminiVersion, HoveredBubble, MainEngine, OpenAiVersion, ScriptStyle, TranslationResult, TranslationSettings, UploadedImage, ViewMode } from './types';
 
 /** 보이는 페이지 뒤로 미리 번역해 둘 페이지 수 */
 const PRELOAD_PAGE_COUNT = 10;
@@ -207,7 +208,7 @@ function App() {
 
   // ---------- 작품 노트 (말투·호칭 기억) ----------
 
-  const translatedPageCount = allImages.filter(img => translationCache[getCacheKey(img.file)]?.length).length;
+  const translatedPageCount = allImages.filter(img => translationsOnly(translationCache[getCacheKey(img.file)] ?? []).length).length;
 
   /**
    * 번역된 대사로 작품 노트를 갱신하고, 단어장 후보도 함께 받습니다. (메인 엔진에 요청 1회)
@@ -410,6 +411,29 @@ function App() {
   const handleDeleteBubble = (imgIndex: number, id: string) => {
     if (!confirm('이 번역을 삭제하시겠습니까? (오버레이 화면에서도 삭제됩니다)')) return;
     updatePageResults(keyOf(imgIndex), results => results.filter(r => r.id !== id), { undoable: true });
+  };
+
+  /** 흰색 덧칠 (번역 없이 가리기). 번역 전 페이지에 그리면 그 페이지는 그대로 자동 번역 대상 */
+  const handleCreatePaint = (imgIndex: number, box: Box2d, shape: PaintShape) => {
+    const key = keyOf(imgIndex);
+    const pending = !isTranslatedPage(translationCache[key]);
+    const paint: TranslationResult = {
+      id: crypto.randomUUID(), box_2d: box, original_text: '', translated_text: '', is_edited_box: true, paint: shape,
+      ...(pending ? { paint_pending: true } : {}),
+    };
+    updatePageResults(key, results => [...results, paint], { createIfMissing: true, undoable: true });
+  };
+
+  const handleSetPaintShape = (imgIndex: number, id: string, shape: PaintShape) => {
+    updatePageResults(keyOf(imgIndex), results => results.map(r => (r.id === id ? { ...r, paint: shape } : r)), { undoable: true });
+  };
+
+  /** 덧칠은 묻지 않고 지움 (Ctrl·⌘+Z로 되돌릴 수 있음). 덧칠만 있던 번역 전 페이지가 비면 기록도 지움 */
+  const handleDeletePaint = (imgIndex: number, id: string) => {
+    updatePageResults(keyOf(imgIndex), results => {
+      const next = results.filter(r => r.id !== id);
+      return next.length === 0 && results.every(r => r.paint_pending) ? null : next;
+    }, { undoable: true });
   };
 
   const handleBoxChange = (imgIndex: number, id: string, box: Box2d) => {
@@ -793,7 +817,7 @@ function App() {
 
     const images = allImages;
     const cache = translationCache;
-    const untranslatedCount = images.filter(img => !cache[getCacheKey(img.file)]?.length).length;
+    const untranslatedCount = images.filter(img => !translationsOnly(cache[getCacheKey(img.file)] ?? []).length).length;
     const confirmMsg = `총 ${images.length}장을 번역이 입혀진 고해상도 이미지로 ZIP 저장합니다.`
       + (untranslatedCount > 0 ? `\n\n⚠️ 아직 번역이 없는 ${untranslatedCount}장은 원본 그대로 들어갑니다. (추가 번역 요청은 하지 않습니다)` : '')
       + '\n\n진행하시겠습니까?';
@@ -856,7 +880,7 @@ function App() {
   const visibleKeys = visibleIndices.map(i => getCacheKey(allImages[i].file));
   const visibleFailedIndex = visibleIndices.find((_, n) => {
     const key = visibleKeys[n];
-    return !translationCache[key] && !!queue.pageErrors[key] && !queue.translatingKeys.has(key);
+    return !isTranslatedPage(translationCache[key]) && !!queue.pageErrors[key] && !queue.translatingKeys.has(key);
   });
 
   return (
@@ -965,6 +989,9 @@ function App() {
                 onShorten={handleShorten}
                 onReread={handleReread}
                 onCreateBox={handleCreateBox}
+                onCreatePaint={handleCreatePaint}
+                onSetPaintShape={handleSetPaintShape}
+                onDeletePaint={handleDeletePaint}
                 onDownloadPage={handleDownloadPage}
                 footer={
                   <PageNavigator

@@ -1,3 +1,4 @@
+import { isPaint } from '../lib/paint';
 import { useEffect, useRef, useState } from 'react';
 import { buildCacheKey } from '../lib/cacheKey';
 import { deleteTranslations, loadTranslations, migrateLocalStorageTranslations, saveTranslation } from '../lib/translationStore';
@@ -96,9 +97,12 @@ export function useTranslationCache(images: UploadedImage[], workKey: string, on
     });
   };
 
+  /** 새로 번역한 결과로 페이지를 바꿈. 사용자가 그려 둔 흰색 덧칠은 남김 (덧칠만 있던 페이지를 번역해도 사라지지 않게) */
   const setPageResults = (key: string, results: TranslationResult[]) => {
-    persist(key, results);
-    setTranslationCache(prev => ({ ...prev, [key]: results }));
+    const paints = (cacheRef.current[key] ?? []).filter(isPaint).map(({ paint_pending: _pending, ...paint }) => paint);
+    const next = paints.length ? [...results, ...paints] : results;
+    persist(key, next);
+    setTranslationCache(prev => ({ ...prev, [key]: next }));
   };
 
   const mergeTranslations = (entries: TranslationCache) => {

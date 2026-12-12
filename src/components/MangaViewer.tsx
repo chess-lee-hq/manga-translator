@@ -1,4 +1,4 @@
-import { Download } from 'lucide-react';
+import { Diamond, Download, Languages, Square } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { getCacheKey } from '../hooks/useTranslationCache';
 import { useBubbleShapes } from '../hooks/useBubbleShapes';
@@ -7,6 +7,7 @@ import { BUBBLE_FIT, bubbleCapacity, fontFloor, planBubble, uniformFontTargets, 
 import { NO_BUBBLE_FAILURES, type BubbleDetection, type BubbleShape } from '../lib/bubbleShape';
 import { boxStyleFor, cornerRadiusPx, createTextMeasurer, estimateFontRatios, getDisplayBox, layoutVerticalText, OVERLAY_STYLE, resolveTextDirection, VIEWER_CHROME_PX } from '../lib/overlayLayout';
 import { getOverlayFontVersion, subscribeOverlayFont } from '../lib/translationOptions';
+import { DIAMOND_CLIP_PATH, isPaint, translationsOnly, type PaintShape } from '../lib/paint';
 import { BubbleFitText } from './BubbleFitText';
 import { GlyphMaskOverlay } from './GlyphMaskOverlay';
 import { VerticalBubbleText } from './VerticalBubbleText';
@@ -44,6 +45,10 @@ interface MangaViewerProps {
   /** 원문을 잘못 읽었을 때 이미지에서 고해상도로 다시 읽기 */
   onReread: (imgIndex: number, id: string) => void;
   onCreateBox: (imgIndex: number, box: Box2d) => void;
+  /** 영역 수정에서 번역 없이 흰 네모·마름모로 덮기 */
+  onCreatePaint: (imgIndex: number, box: Box2d, shape: PaintShape) => void;
+  onSetPaintShape: (imgIndex: number, id: string, shape: PaintShape) => void;
+  onDeletePaint: (imgIndex: number, id: string) => void;
   onDownloadPage: (imgIndex: number) => void;
   footer: ReactNode;
 }
@@ -80,7 +85,7 @@ function toPageCoords(e: React.PointerEvent<HTMLElement>) {
 export function MangaViewer({
   images, visibleIndices, viewMode, scriptStyle, scale, onScaleChange, isEditingBoxes, translationCache,
   hoveredBubble, onHoverBubble, onBoxChange, onToggleDisplayMode, onSetTextDirection,
-  onSetTagPosition, onSetTagScale, onResetTag, onDelete, onSetBubbleFit, onSetCornerRadius, onShorten, onReread, onCreateBox, onDownloadPage, footer,
+  onSetTagPosition, onSetTagScale, onResetTag, onDelete, onSetBubbleFit, onSetCornerRadius, onShorten, onReread, onCreateBox, onCreatePaint, onSetPaintShape, onDeletePaint, onDownloadPage, footer,
 }: MangaViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   // 작은 딱지 배치에 페이지의 실제 px 크기가 필요 (페이지 높이 = (화면 높이 - 250px) × 배율)
@@ -106,7 +111,7 @@ export function MangaViewer({
     return [...visibleIndices, ...around];
   }, [visibleIndices, images.length]);
   const detectionOf = useBubbleShapes(
-    shapePages.filter(i => images[i]).map(i => ({ src: images[i].src, results: translationCache[getCacheKey(images[i].file)] || [] })),
+    shapePages.filter(i => images[i]).map(i => ({ src: images[i].src, results: translationsOnly(translationCache[getCacheKey(images[i].file)] || []) })),
     scriptStyle === 'overlay',
   );
   /** 덮는 말풍선의 배치 (말풍선 모양 → 타원 → 네모 상자). 모양·글·페이지 크기·설정이 같으면 재사용 */
@@ -125,6 +130,8 @@ export function MangaViewer({
   };
   const [isPanning, setIsPanning] = useState(false);
   const [drawingBox, setDrawingBox] = useState<DrawingBox | null>(null);
+  /** 영역 수정에서 끌어 그릴 때 만들 것: 새 번역 영역 / 흰 네모 / 흰 마름모 */
+  const [drawTool, setDrawTool] = useState<'translate' | PaintShape>('translate');
 
   // Ctrl/⌘ + 휠(트랙패드 핀치) 확대. React의 onWheel은 passive라 preventDefault가 안 돼 브라우저 화면까지 같이 확대됐음
   useEffect(() => {
@@ -165,6 +172,26 @@ export function MangaViewer({
 
   return (
     <div className={`flex flex-col h-full bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden relative transition-all duration-300 ${scriptStyle === 'side' ? 'flex-1 min-w-0' : 'flex-1 w-full'}`}>
+      {isEditingBoxes && (
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-0.5 bg-gray-900/90 text-white rounded-full shadow-lg p-1 text-xs font-medium">
+          {([
+            ['translate', '번역 영역', <Languages key="t" size={14} />, '끌어서 새 번역 영역 만들기 (그 자리를 번역)'],
+            ['rect', '흰 네모', <Square key="r" size={14} />, '끌어서 흰 네모로 덮기 — 번역 없이 그 자리를 가림'],
+            ['diamond', '흰 마름모', <Diamond key="d" size={14} />, '끌어서 흰 마름모로 덮기 — 번역 없이 그 자리를 가림'],
+          ] as const).map(([tool, label, icon, title]) => (
+            <button
+              key={tool}
+              type="button"
+              onClick={() => setDrawTool(tool)}
+              title={title}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-full transition-colors ${drawTool === tool ? 'bg-white text-gray-900' : 'hover:bg-white/20'}`}
+            >
+              {icon}
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <div
         ref={containerRef}
         className={`flex-1 overflow-auto bg-gray-800 ${isPanning ? 'cursor-grabbing' : 'cursor-grab'} [&::-webkit-scrollbar]:hidden`}
@@ -182,17 +209,19 @@ export function MangaViewer({
               {visibleIndices.map((imgIndex) => {
                 const img = images[imgIndex];
                 const results = translationCache[getCacheKey(img.file)] || [];
+                // 흰색 덧칠은 그림처럼 덮기만 하고 번역 배치(딱지·글자 크기·말풍선 모양)에는 넣지 않음
+                const texts = translationsOnly(results);
                 const isDrawingHere = drawingBox?.imgIndex === imgIndex;
                 const pageHeight = Math.max(1, (viewportHeight - VIEWER_CHROME_PX) * scale);
                 const pageWidth = (pageHeight * img.width) / img.height;
                 // 표시 방식: 직접 고른 방식 → 효과음 → 말풍선 없는 글자는 "작게(옆에 붙임)" (이미지 저장과 같은 규칙)
                 const modeOf = (result: TranslationResult) => effectiveDisplayMode(result, detectionOf(img.src, result));
                 // 작은 딱지 위치는 이미지 저장과 같은 계산(lib/bubbleDisplay.ts)으로 페이지 px 기준 배치
-                const tagLayouts = scriptStyle === 'overlay' ? layoutTags(results, pageWidth, pageHeight, scale, measureText, modeOf) : {};
+                const tagLayouts = scriptStyle === 'overlay' ? layoutTags(texts, pageWidth, pageHeight, scale, measureText, modeOf) : {};
                 // 글자 크기: 페이지 기준 크기 하나로 통일하고, 원문이 확실히 큰(작은) 대사만 따라감 (원문 크기를 못 재면 예전 최대 22px)
                 const fontTargets = scriptStyle === 'overlay'
                   ? uniformFontTargets(
-                    results.filter(r => modeOf(r) === 'cover').map(r => ({ id: r.id, glyph: detectionOf(img.src, r)?.glyph, edited: r.is_edited_box })),
+                    texts.filter(r => modeOf(r) === 'cover').map(r => ({ id: r.id, glyph: detectionOf(img.src, r)?.glyph, edited: r.is_edited_box })),
                     pageHeight,
                     BUBBLE_FIT.minFontPx * scale,
                     BUBBLE_FIT.maxEmphasisPx * scale,
@@ -200,7 +229,7 @@ export function MangaViewer({
                   )
                   : new Map<string, number>();
                 const maxFontOf = (r: TranslationResult) => fontTargets.get(r.id) ?? BUBBLE_FIT.maxFontPx * scale;
-                if (scriptStyle === 'overlay') logPlacement(img.src, imgIndex, results, r => detectionOf(img.src, r), modeOf, r => planFor(r, detectionOf(img.src, r), pageWidth, pageHeight, maxFontOf(r)));
+                if (scriptStyle === 'overlay') logPlacement(img.src, imgIndex, texts, r => detectionOf(img.src, r), modeOf, r => planFor(r, detectionOf(img.src, r), pageWidth, pageHeight, maxFontOf(r)));
 
                 return (
                   <div key={imgIndex} className="relative shadow-2xl bg-white select-none flex-shrink-0 group">
@@ -231,9 +260,11 @@ export function MangaViewer({
                             const ymin = Math.min(drawingBox.startY, endY);
                             const ymax = Math.max(drawingBox.startY, endY);
                             setDrawingBox(null);
-                            // 너무 작은 박스는 무시
-                            if (xmax - xmin < 20 || ymax - ymin < 20) return;
-                            onCreateBox(imgIndex, [ymin, xmin, ymax, xmax]);
+                            // 너무 작은 박스는 무시 (덧칠은 작은 점도 가릴 수 있게 더 작게까지)
+                            const minSize = drawTool === 'translate' ? 20 : 6;
+                            if (xmax - xmin < minSize || ymax - ymin < minSize) return;
+                            if (drawTool === 'translate') onCreateBox(imgIndex, [ymin, xmin, ymax, xmax]);
+                            else onCreatePaint(imgIndex, [ymin, xmin, ymax, xmax], drawTool);
                           }}
                           onPointerLeave={() => {
                             if (isDrawingHere) setDrawingBox(null);
@@ -243,12 +274,13 @@ export function MangaViewer({
 
                       {drawingBox && isDrawingHere && (
                         <div
-                          className="absolute border-2 border-blue-500 bg-blue-500/20 z-50 pointer-events-none"
+                          className={`absolute z-50 pointer-events-none ${drawTool === 'translate' ? 'border-2 border-blue-500 bg-blue-500/20' : 'bg-white outline outline-2 outline-dashed outline-pink-500'}`}
                           style={{
                             left: `${Math.min(drawingBox.startX, drawingBox.currentX) / 10}%`,
                             top: `${Math.min(drawingBox.startY, drawingBox.currentY) / 10}%`,
                             width: `${Math.abs(drawingBox.currentX - drawingBox.startX) / 10}%`,
                             height: `${Math.abs(drawingBox.currentY - drawingBox.startY) / 10}%`,
+                            ...(drawTool === 'diamond' ? { clipPath: DIAMOND_CLIP_PATH, outline: 'none' } : {}),
                           }}
                         />
                       )}
@@ -268,6 +300,40 @@ export function MangaViewer({
                       />
 
                       {results.map((result, bubbleIndex) => {
+                        // 흰색 덧칠: 그린 자리 그대로 흰 네모·마름모 (번역문보다 아래, 대본 보기에서도 보임)
+                        if (isPaint(result)) {
+                          const [pTop, pLeft, pBottom, pRight] = result.box_2d;
+                          const paintBox = (
+                            <div
+                              className="absolute inset-0 bg-white pointer-events-none"
+                              style={result.paint === 'diamond' ? { clipPath: DIAMOND_CLIP_PATH } : undefined}
+                            />
+                          );
+                          if (isEditingBoxes) {
+                            return (
+                              <BoxEditor
+                                key={result.id}
+                                initialBox={result.box_2d}
+                                onChange={(newBox: Box2d) => onBoxChange(imgIndex, result.id, newBox)}
+                                paintShape={result.paint}
+                                onTogglePaintShape={() => onSetPaintShape(imgIndex, result.id, result.paint === 'diamond' ? 'rect' : 'diamond')}
+                                onDelete={() => onDeletePaint(imgIndex, result.id)}
+                                deleteTitle="이 흰색 덧칠 지우기"
+                              >
+                                {paintBox}
+                              </BoxEditor>
+                            );
+                          }
+                          return (
+                            <div
+                              key={result.id}
+                              className="absolute pointer-events-none"
+                              style={{ top: `${pTop / 10}%`, left: `${pLeft / 10}%`, height: `${(pBottom - pTop) / 10}%`, width: `${(pRight - pLeft) / 10}%`, zIndex: 15 }}
+                            >
+                              {paintBox}
+                            </div>
+                          );
+                        }
                         // 말풍선 모양 계산 전에는 덮어쓰기를 그리지 않음 — 임시 배치(큰 네모 상자)가 잠깐 보였다가 바뀌며 깜빡였음 (영역 수정 중엔 그대로 보임)
                         if (scriptStyle === 'overlay' && !isEditingBoxes && !detectionOf.isReady(img.src, result)) return null;
                         const [top0, left0, bottom0, right0] = getDisplayBox(result);

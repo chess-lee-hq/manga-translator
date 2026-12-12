@@ -2,6 +2,7 @@ import { effectiveDisplayMode, layoutTags, TAG_STYLE, wantsBubbleFit } from './b
 import { BUBBLE_FIT, fillOutline, fontFloor, planBubble, uniformFontTargets, type BubbleFit } from './bubbleLayout';
 import { glyphMaskCanvas } from './glyphMaskImage';
 import { inkCenterShiftEm } from './koreanLineBreak';
+import { DIAMOND_POINTS, isPaint, translationsOnly } from './paint';
 import { detectPageBubbleShapes, type BubbleDetection } from './bubbleShape';
 import type { TranslationResult } from './gemini';
 import { loadImage } from './imageUtils';
@@ -158,11 +159,38 @@ function drawVerticalColumns(ctx: CanvasRenderingContext2D, layout: VerticalLayo
   });
 }
 
+/** 흰색 덧칠: 그린 자리 그대로 흰 네모·마름모 (화면 MangaViewer와 같은 모양) */
+function drawPaints(ctx: CanvasRenderingContext2D, paints: TranslationResult[], width: number, height: number) {
+  if (paints.length === 0) return;
+  ctx.save();
+  ctx.fillStyle = '#ffffff';
+  for (const paint of paints) {
+    const [ymin, xmin, ymax, xmax] = paint.box_2d;
+    const x = (xmin / 1000) * width;
+    const y = (ymin / 1000) * height;
+    const w = ((xmax - xmin) / 1000) * width;
+    const h = ((ymax - ymin) / 1000) * height;
+    if (!(w > 0 && h > 0)) continue;
+    if (paint.paint === 'diamond') {
+      ctx.beginPath();
+      DIAMOND_POINTS.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(x + px * w, y + py * h) : ctx.lineTo(x + px * w, y + py * h)));
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.fillRect(x, y, w, h);
+    }
+  }
+  ctx.restore();
+}
+
 /**
  * 이미지 위에 번역을 화면 덮어쓰기와 같은 규칙으로 그립니다. (덮기 말풍선 + 효과음용 작은 딱지)
  * 원본이 작으면 고해상도로 키워 그리므로 화면(레티나)보다 흐려 보이지 않습니다.
  */
-export async function renderTranslatedPage(src: string, results: TranslationResult[], options: RenderPageOptions): Promise<HTMLCanvasElement> {
+export async function renderTranslatedPage(src: string, allResults: TranslationResult[], options: RenderPageOptions): Promise<HTMLCanvasElement> {
+  // 흰색 덧칠은 원본 바로 위에 먼저 칠하고(화면처럼 번역문 아래), 번역 배치에서는 뺌
+  const paints = allResults.filter(isPaint);
+  const results = translationsOnly(allResults);
   const image = await loadImage(src);
   const width = image.naturalWidth;
   const height = image.naturalHeight;
@@ -179,6 +207,7 @@ export async function renderTranslatedPage(src: string, results: TranslationResu
   // 이후 모든 좌표는 원본 이미지 기준으로 그리고, 캔버스가 출력 배율만큼 키움
   ctx.scale(canvas.width / width, canvas.height / height);
   ctx.drawImage(image, 0, 0, width, height);
+  drawPaints(ctx, paints, width, height);
 
   // 화면 CSS 1px이 원본 이미지에서 몇 px인지
   const cssPx = height / Math.max(1, options.displayPageHeight);

@@ -1,4 +1,4 @@
-import { ArrowLeftRight, ArrowUpDown, MessageCircle, ScanText, Scissors, Square, Tag, Trash2, Undo2 } from 'lucide-react';
+import { ArrowLeftRight, ArrowUpDown, Diamond, MessageCircle, ScanText, Scissors, Square, Tag, Trash2, Undo2 } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
 
 interface BoxEditorProps {
@@ -27,6 +27,11 @@ interface BoxEditorProps {
    */
   cornerRadiusPx?: number;
   onCornerRadiusChange?: (ratio: number, wholePage: boolean) => void;
+  /** 흰색 덧칠: 지금 모양과 네모 ↔ 마름모 전환 버튼 */
+  paintShape?: 'rect' | 'diamond';
+  onTogglePaintShape?: () => void;
+  /** 삭제 버튼 설명 (기본: 이 번역 삭제하기) */
+  deleteTitle?: string;
   children: React.ReactNode;
 }
 
@@ -49,7 +54,7 @@ function ToolbarButton({ onClick, title, danger, children }: { onClick: () => vo
 export function BoxEditor({
   initialBox, onChange, displayMode, onToggleDisplayMode,
   textDirection, onToggleTextDirection, onDelete, resizable = true, onResetPosition,
-  bubbleFit, onToggleBubbleFit, warning, onShorten, onReread, cornerRadiusPx, onCornerRadiusChange, children,
+  bubbleFit, onToggleBubbleFit, warning, onShorten, onReread, cornerRadiusPx, onCornerRadiusChange, paintShape, onTogglePaintShape, deleteTitle, children,
 }: BoxEditorProps) {
   /** 모서리 손잡이를 끄는 중의 둥글기 (화면 px) — 놓을 때 저장 */
   const [draggingRadius, setDraggingRadius] = useState<number | null>(null);
@@ -137,7 +142,7 @@ export function BoxEditor({
   const height = `${((box[2] - box[0]) / 1000) * 100}%`;
   const width = `${((box[3] - box[1]) / 1000) * 100}%`;
 
-  const hasToolbar = !!onToggleDisplayMode || !!onToggleBubbleFit || !!onToggleTextDirection || !!onShorten || !!onReread || !!onResetPosition || !!onDelete;
+  const hasToolbar = !!onTogglePaintShape || !!onToggleDisplayMode || !!onToggleBubbleFit || !!onToggleTextDirection || !!onShorten || !!onReread || !!onResetPosition || !!onDelete;
 
   return (
     <div
@@ -154,6 +159,11 @@ export function BoxEditor({
           className="absolute -top-3.5 left-1/2 -translate-x-1/2 flex items-center gap-0.5 bg-gray-900/90 text-white rounded-full shadow-md px-1 py-0.5 opacity-0 group-hover:opacity-100 transition-opacity z-50 whitespace-nowrap"
           onPointerDown={(e) => e.stopPropagation()}
         >
+          {onTogglePaintShape && (
+            <ToolbarButton onClick={onTogglePaintShape} title={paintShape === 'diamond' ? '흰 마름모 → 누르면 흰 네모로' : '흰 네모 → 누르면 흰 마름모로'}>
+              {paintShape === 'diamond' ? <Diamond size={12} /> : <Square size={12} />}
+            </ToolbarButton>
+          )}
           {onToggleDisplayMode && (
             <ToolbarButton onClick={onToggleDisplayMode} title="표시 방식 전환: 덮기(원문을 흰 말풍선으로 덮음) ↔ 작게(원문은 그대로 두고 바깥에 작은 딱지)">
               {displayMode === 'tag' ? <Tag size={12} /> : <Square size={12} />}
@@ -189,8 +199,8 @@ export function BoxEditor({
           )}
           {onDelete && (
             <>
-              {(onToggleDisplayMode || onToggleBubbleFit || onToggleTextDirection || onShorten || onReread || onResetPosition) && <div className="w-px h-3 bg-white/25 mx-0.5" />}
-              <ToolbarButton onClick={onDelete} title="이 번역 삭제하기" danger>
+              {(onTogglePaintShape || onToggleDisplayMode || onToggleBubbleFit || onToggleTextDirection || onShorten || onReread || onResetPosition) && <div className="w-px h-3 bg-white/25 mx-0.5" />}
+              <ToolbarButton onClick={onDelete} title={deleteTitle ?? '이 번역 삭제하기'} danger>
                 <Trash2 size={12} />
               </ToolbarButton>
             </>
