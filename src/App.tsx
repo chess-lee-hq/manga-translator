@@ -19,7 +19,7 @@ import { useDriveSync } from './hooks/useDriveSync';
 import { usePolishPass } from './hooks/usePolishPass';
 import { useOcrCrossCheck } from './hooks/useOcrCrossCheck';
 import { isOcrMismatch, OCR_MISMATCH_REVIEW } from './lib/mangaOcrText';
-import { isLocalOcrEnabled, setLocalOcrEnabled } from './lib/translationOptions';
+import { isLocalOcrEnabled, setLocalOcrEnabled, isWatermarkEnabled, WATERMARK_TEXT } from './lib/translationOptions';
 import { useGlossary } from './hooks/useGlossary';
 import { useGlossaryCandidates } from './hooks/useGlossaryCandidates';
 import { useCorrections } from './hooks/useCorrections';
@@ -795,6 +795,8 @@ function App() {
     displayPageHeight: Math.max(1, (window.innerHeight - VIEWER_CHROME_PX) * scale),
     viewScale: scale,
     fontFamily: getComputedStyle(document.documentElement).fontFamily,
+    // 번역 옵션에서 켰을 때만 가운데에 "Personal translation"
+    ...(isWatermarkEnabled() ? { watermark: WATERMARK_TEXT } : {}),
   });
 
   const handleDownloadPage = async (imgIndex: number) => {

@@ -59,6 +59,12 @@ export function setBubbleFitDefault(enabled: boolean) {
   fontListeners.forEach(listener => listener());
 }
 
+/** 이미지로 내려받을 때 가운데에 넣는 워터마크 (기본 끔) */
+const WATERMARK_KEY = 'manga-export-watermark';
+export const WATERMARK_TEXT = 'Personal translation';
+export const isWatermarkEnabled = () => readFlag(WATERMARK_KEY, false);
+export const setWatermarkEnabled = (enabled: boolean) => writeFlag(WATERMARK_KEY, enabled);
+
 /** 시험해 보려고 기본으로 켜 둠. 효과가 없으면 끄거나 기능째 걷어냄 */
 export const isSceneThumbnailEnabled = () => readFlag(SCENE_KEY, true);
 export const setSceneThumbnailEnabled = (enabled: boolean) => writeFlag(SCENE_KEY, enabled);

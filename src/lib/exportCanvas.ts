@@ -32,6 +32,28 @@ export interface RenderPageOptions {
   viewScale: number;
   /** 화면과 같은 글꼴 */
   fontFamily?: string;
+  /** 있으면 이미지 가운데에 작게 넣는 워터마크 글 (번역 옵션에서 켬) */
+  watermark?: string;
+}
+
+/** 워터마크 크기: 이미지 짧은 변 대비 (크지 않게) */
+export const WATERMARK_STYLE = { fontRatio: 0.035, alpha: 0.35 } as const;
+
+/** 이미지 가운데에 반투명 회색 글씨 + 옅은 흰 테두리 (흰 바탕·그림 위 모두에서 읽히되 눈에 띄지 않게) */
+function drawWatermark(ctx: CanvasRenderingContext2D, text: string, width: number, height: number, fontFamily: string) {
+  const fontSize = Math.max(10, Math.min(width, height) * WATERMARK_STYLE.fontRatio);
+  ctx.save();
+  ctx.font = `600 ${fontSize}px ${fontFamily}`;
+  ctx.letterSpacing = '0px';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = fontSize * 0.18;
+  ctx.strokeStyle = `rgba(255, 255, 255, ${WATERMARK_STYLE.alpha})`;
+  ctx.strokeText(text, width / 2, height / 2);
+  ctx.fillStyle = `rgba(0, 0, 0, ${WATERMARK_STYLE.alpha})`;
+  ctx.fillText(text, width / 2, height / 2);
+  ctx.restore();
 }
 
 /** 흰 상자 + 그림자. shadow 값은 좌표 변환을 받지 않으므로 호출하는 쪽에서 출력 배율을 곱해 넘김 */
@@ -296,6 +318,9 @@ export async function renderTranslatedPage(src: string, allResults: TranslationR
     );
     drawTextLines(ctx, tag.lines, x + w / 2, y + h / 2, tag.fontSize, setFont);
   }
+
+  // 3) 워터마크 (맨 위)
+  if (options.watermark) drawWatermark(ctx, options.watermark, width, height, options.fontFamily || DEFAULT_FONT_FAMILY);
 
   return canvas;
 }

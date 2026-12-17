@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Loader2, Settings2, Trash2, X } from 'lucide-react';
 import { deleteOcrModel, getOcrStatus, isOcrModelDownloaded, loadOcrModel, subscribeOcrStatus } from '../lib/mangaOcr';
 import { OCR_MODEL_APPROX_MB } from '../lib/mangaOcrConfig';
-import { isBubbleFitDefault, isOverlayBold, isSceneThumbnailEnabled, setBubbleFitDefault, setOverlayBold, setSceneThumbnailEnabled } from '../lib/translationOptions';
+import { isBubbleFitDefault, isOverlayBold, isSceneThumbnailEnabled, isWatermarkEnabled, setBubbleFitDefault, setOverlayBold, setSceneThumbnailEnabled, setWatermarkEnabled, WATERMARK_TEXT } from '../lib/translationOptions';
 
 interface TranslationOptionsModalProps {
   /** 로컬 OCR 교차 검증을 켰는지 (App이 들고 있어야 켜자마자 검증이 시작됨) */
@@ -30,6 +30,7 @@ export function TranslationOptionsModal({ localOcr, onLocalOcrChange, onClose }:
   const [scene, setScene] = useState(isSceneThumbnailEnabled);
   const [bold, setBold] = useState(isOverlayBold);
   const [fitBubble, setFitBubble] = useState(isBubbleFitDefault);
+  const [watermark, setWatermark] = useState(isWatermarkEnabled);
   const ocrStatus = useSyncExternalStore(subscribeOcrStatus, getOcrStatus);
   const [downloaded, setDownloaded] = useState<boolean | null>(null);
 
@@ -85,6 +86,15 @@ export function TranslationOptionsModal({ localOcr, onLocalOcrChange, onClose }:
           >
             켜면(기본) 번역문을 원본 말풍선 모양에 맞춰 넣고, 끄면 모든 말풍선을 글자 영역의 네모 상자로 덮습니다.
             말풍선마다 바꾼 설정(말풍선 위 버튼)은 그대로 따릅니다. 화면과 이미지 저장에 바로 적용됩니다.
+          </OptionRow>
+
+          <OptionRow
+            checked={watermark}
+            onChange={next => { setWatermarkEnabled(next); setWatermark(next); }}
+            title="이미지 저장에 워터마크 넣기"
+          >
+            켜면 이미지로 내려받을 때(한 장·전체) 그림 가운데에 작고 옅은 "{WATERMARK_TEXT}" 글씨를 넣습니다. 끄면(기본) 넣지 않습니다.
+            화면에는 나오지 않습니다.
           </OptionRow>
 
           <OptionRow
