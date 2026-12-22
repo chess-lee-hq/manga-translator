@@ -400,7 +400,7 @@ async function translateGridWithQualityCheck(sources: GridSource[], settings: Tr
 
   // [실험] 장면 이미지는 첫 요청에만 (재요청은 글자를 다시 읽는 게 목적이라 뺌)
   const scenes = isSceneThumbnailEnabled()
-    ? sources.map(source => makeSceneThumbnail(source.image, engine)).filter((s): s is string => !!s)
+    ? sources.map(source => makeSceneThumbnail(source.image, engine, grid.cells.filter(c => c.pageId === source.pageId))).filter((s): s is string => !!s)
     : [];
   const first = await firstRequesterFor(settings)(grid, countsOf(sources), scenes);
   const { translations, report } = await applyQualityRetry(first, grid.cells, failed =>

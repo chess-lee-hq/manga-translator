@@ -102,7 +102,7 @@ export function TranslationOptionsModal({ localOcr, onLocalOcrChange, onClose }:
             onChange={next => { setSceneThumbnailEnabled(next); setScene(next); }}
             title="장면 이미지 함께 보내기 (실험)"
           >
-            말풍선 격자와 함께 페이지 전체를 아주 작게 줄인 이미지를 보내, 표정·상황·누가 말하는지를 보고 말투를 정하게 합니다.
+            말풍선 격자와 함께 페이지 전체를 아주 작게 줄이고 말풍선 번호를 찍은 이미지를 보내, 표정·상황·누가 말하는지를 보고 말투를 정하게 합니다.
             페이지당 입력 토큰이 조금 늘어납니다 (OpenAI 약 85 · Gemini 약 258, 추정).
             <span className="block mt-1 text-gray-500">
               사용량 창에 "모델 · 장면" 줄로 따로 집계되니, 켰을 때와 껐을 때의 토큰과 번역 품질을 비교해 보세요.
