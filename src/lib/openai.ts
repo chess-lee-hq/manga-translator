@@ -33,7 +33,7 @@ const OPENAI_MODELS: Record<OpenAiVersion, string> = {
   sol: 'gpt-6.2-sol', // 2026-11-17 출시 (가격은 6.1 Sol과 같음)
 };
 
-const modelFor = (openAiVersion: OpenAiVersion) => OPENAI_MODELS[openAiVersion] ?? OPENAI_MODELS.terra;
+export const modelFor = (openAiVersion: OpenAiVersion) => OPENAI_MODELS[openAiVersion] ?? OPENAI_MODELS.terra;
 
 /** Chat Completions 호출. 429·5xx는 Retry-After 헤더를 존중하며 재시도하고, 최종 실패는 안내 메시지로 바꿉니다. */
 async function createChatCompletion(apiKey: string, body: Record<string, unknown>, label = '요청', variant?: string): Promise<any> {

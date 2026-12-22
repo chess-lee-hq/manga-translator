@@ -42,6 +42,8 @@ export interface UsageRecord {
 }
 
 const WORK_USAGE_PREFIX = 'manga-usage-work-';
+/** 오늘 쓴 양 { day, byModel } — 하루 사용 금액 한도(lib/budget.ts)용. 새로고침하거나 작품을 바꿔도 이어짐 */
+const DAY_USAGE_KEY = 'manga-usage-day';
 
 const emptyUsage = (): UsageTotals => ({ calls: 0, inputTokens: 0, cachedInputTokens: 0, cacheWriteTokens: 0, outputTokens: 0, reasoningTokens: 0 });
 
@@ -71,6 +73,21 @@ function readWorkUsage(workKey: string): Record<string, UsageTotals> {
   }
 }
 
+/** 이 컴퓨터 시각 기준 날짜 */
+export function localDay(now = new Date()): string {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+/** 오늘 이 브라우저에서 쓴 양 (모델별) */
+export function getTodayUsage(): Record<string, UsageTotals> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(DAY_USAGE_KEY) || '{}');
+    return parsed?.day === localDay() && parsed.byModel && typeof parsed.byModel === 'object' ? parsed.byModel : {};
+  } catch {
+    return {};
+  }
+}
+
 function notify() {
   version++;
   listeners.forEach(listener => listener());
@@ -94,6 +111,14 @@ export function recordUsage(record: UsageRecord) {
     } catch {
       // 저장 공간이 부족해도 번역은 계속되어야 하므로 사용량 누적만 건너뜀
     }
+  }
+
+  const today = getTodayUsage();
+  add((today[key] = { ...emptyUsage(), ...today[key] }), record);
+  try {
+    localStorage.setItem(DAY_USAGE_KEY, JSON.stringify({ day: localDay(), byModel: today }));
+  } catch {
+    // 저장 공간이 부족하면 하루 합계도 건너뜀
   }
 
   const total = byProvider[provider];
@@ -141,6 +166,8 @@ export function subscribeUsage(listener: () => void) {
 }
 
 export const getUsageVersion = () => version;
+/** 한도·단가처럼 금액 계산에 쓰는 값이 바뀌었을 때 */
+export const notifyUsage = notify;
 
 export function sumUsage(totals: Record<string, UsageTotals>): UsageTotals {
   return Object.values(totals).reduce((sum, t) => ({
@@ -185,11 +212,14 @@ export function saveModelPrices(prices: Record<string, ModelPrice>) {
   } catch {
     // 저장 못 해도 이번 화면에서는 계산됨
   }
+  notify();
 }
 
 /** 예상 비용(달러). 단가가 없으면 null */
 export function estimateCost(totals: UsageTotals, price: ModelPrice | undefined): number | null {
-  if (!price || !(price.input >= 0) || !(price.output >= 0)) return null;
+  // 입력·출력 중 하나만 넣다 만 단가(저장하면 null이 됨)를 0원으로 계산하지 않도록 숫자인지까지 확인
+  const isPrice = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+  if (!price || !isPrice(price.input) || !isPrice(price.output)) return null;
   const cached = Math.min(totals.cachedInputTokens, totals.inputTokens);
   const written = Math.min(totals.cacheWriteTokens ?? 0, totals.inputTokens - cached);
   const fresh = totals.inputTokens - cached - written;

@@ -41,13 +41,17 @@ interface Options {
   /** false면 저장된 번역 기록을 아직 읽는 중이라 자동 번역을 시작하지 않음 */
   ready?: boolean;
   onPageTranslated: (key: string, results: TranslationResult[]) => void;
+  /** 하루 사용 금액 한도에 닿아 자동 번역을 멈춘 상태 (직접 누른 번역은 됨) */
+  paused?: boolean;
+  /** 자동 번역 중 요청을 하나씩 내보내기 직전에 확인 — 화면이 다시 그려지기 전에도 바로 멈추도록 */
+  isOverBudget?: () => boolean;
   /** 작품 노트 (인물·말투 요약) — 번역 프롬프트에 함께 전달 */
   notes?: string;
   /** 사용자가 직접 고친 번역 — 번역 프롬프트에 교정 예시로 전달 */
   corrections?: Correction[];
 }
 
-export function useTranslationQueue({ images, queue, visibleIndices, settings, translationCache, ready = true, onPageTranslated, notes, corrections }: Options) {
+export function useTranslationQueue({ images, queue, visibleIndices, settings, translationCache, ready = true, onPageTranslated, paused = false, isOverBudget = () => false, notes, corrections }: Options) {
   // 진행 상태는 페이지 번호가 아니라 캐시 키(파일) 기준 → 이미지 추가·재정렬 중에도 중복 호출·누락 없음
   const inFlightRef = useRef<Set<string>>(new Set());
   const [translatingKeys, setTranslatingKeys] = useState<Set<string>>(() => new Set());
@@ -76,8 +80,9 @@ export function useTranslationQueue({ images, queue, visibleIndices, settings, t
   /**
    * 지정한 페이지들을 번역합니다. 호출 시점에 파일(캐시 키)로 고정하므로 도중에 이미지가 추가·재정렬돼도 안전합니다.
    * 동시에 TRANSLATION_CONCURRENCY장씩 처리하고, 끝난 페이지부터 바로 화면에 반영합니다.
+   * auto: 자동 번역이면 사용 금액 한도에 닿는 순간 남은 묶음을 보내지 않고 놓아줌
    */
-  const translatePages = async (indices: number[], batchSize = 1) => {
+  const translatePages = async (indices: number[], batchSize = 1, auto = false) => {
     const jobs = indices
       .filter(idx => images[idx])
       .map(idx => ({ idx, img: images[idx], key: getCacheKey(images[idx].file) }))
@@ -150,6 +155,10 @@ export function useTranslationQueue({ images, queue, visibleIndices, settings, t
     const worker = async () => {
       while (cursor < groups.length) {
         const group = groups[cursor++];
+        if (auto && isOverBudget()) {
+          release(group);
+          continue;
+        }
         try {
           if (group.length === 1) await translateOne(group[0]);
           else await translateGroup(group);
@@ -177,7 +186,7 @@ export function useTranslationQueue({ images, queue, visibleIndices, settings, t
   const clearPageErrors = () => setPageErrors({});
 
   useEffect(() => {
-    if (!ready || !autoTranslate || !isCredentialSettled || !currentKey || images.length === 0 || queue.length === 0) return;
+    if (!ready || !autoTranslate || paused || !isCredentialSettled || !currentKey || images.length === 0 || queue.length === 0) return;
 
     const missingIndices = queue.filter(i => {
       const key = getCacheKey(images[i].file);
@@ -199,17 +208,17 @@ export function useTranslationQueue({ images, queue, visibleIndices, settings, t
       endDwell = () => { clearTimeout(timer); resolve(); };
     });
     (async () => {
-      if (immediate.length > 0) await translatePages(immediate);
+      if (immediate.length > 0) await translatePages(immediate, 1, true);
       if (preload.length === 0) return;
       await dwell;
       // 그사이 다른 페이지로 넘어갔으면 그 페이지 기준으로 다시 정함
-      if (!cancelled) await translatePages(preload, PRELOAD_BATCH_SIZE);
+      if (!cancelled) await translatePages(preload, PRELOAD_BATCH_SIZE, true);
     })();
     return () => {
       cancelled = true;
       endDwell();
     };
-  }, [queue.join(','), images, credential, isCredentialSettled, autoTranslate, retryTrigger, ready]);
+  }, [queue.join(','), images, credential, isCredentialSettled, autoTranslate, paused, retryTrigger, ready]);
 
   // 아직 번역이 없는 가까운 페이지의 검출을 한 장씩 미리 (머무는 시간·자동 번역 설정과 무관 — 요청은 나가지 않음).
   // 한 장씩 차례로 해서, 그사이 다른 페이지로 넘어가도 그 페이지의 검출이 길게 밀리지 않게 함

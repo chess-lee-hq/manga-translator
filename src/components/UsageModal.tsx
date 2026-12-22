@@ -4,6 +4,7 @@ import {
   baseModelOf, clearWorkUsage, estimateCost, formatTokens, getUsageByModel, loadModelPrices, resetUsageTotals, saveModelPrices, sumUsage,
   type ModelPrice, type UsageTotals,
 } from '../lib/usageLog';
+import { formatDollars, getBudgetStatus, saveDailyLimit } from '../lib/budget';
 import { useUsageVersion } from '../hooks/useUsageVersion';
 import { isReduceReasoningEnabled, listReasoningUnsupportedModels, setReduceReasoning } from '../lib/requestTuning';
 
@@ -15,6 +16,8 @@ const REASONING_WARN_RATIO = 0.3;
 interface UsageModalProps {
   workKey: string;
   workTitle: string;
+  /** 지금 1차 번역을 맡은 모델 (단가가 없으면 한도를 지킬 수 없다고 알려 줌) */
+  mainModel: string;
   onClose: () => void;
 }
 
@@ -22,11 +25,20 @@ interface UsageModalProps {
  * 토큰 사용량 창: 이번 세션 / 이 작품 누적을 모델별로 보여주고, 단가를 넣으면 예상 비용도 계산합니다.
  * 추론(생각) 토큰 비중이 크면 "추론 줄이기"를 켤 수 있습니다.
  */
-export function UsageModal({ workKey, workTitle, onClose }: UsageModalProps) {
+export function UsageModal({ workKey, workTitle, mainModel, onClose }: UsageModalProps) {
   useUsageVersion();
   const [scope, setScope] = useState<'session' | 'work'>('session');
   const [prices, setPrices] = useState<Record<string, ModelPrice>>(loadModelPrices);
   const [reduceReasoning, setReduceReasoningState] = useState(isReduceReasoningEnabled);
+
+  const budget = getBudgetStatus();
+  const [limitText, setLimitText] = useState(() => (budget.limit === null ? '' : String(budget.limit)));
+  const hasPrice = (model: string) => estimateCost(sumUsage({}), prices[model]) !== null;
+  /** 한도 계산에 필요한데 단가가 없는 모델 */
+  const unpriced = [...new Set([mainModel, ...budget.unpriced])].filter(model => !hasPrice(model));
+  // 단가를 치는 도중 입력칸이 사라지지 않도록, 창을 열 때 단가가 없던 모델은 닫을 때까지 보여 줌
+  const [unpricedAtOpen] = useState(unpriced);
+  const priceRows = [...new Set([...unpricedAtOpen, ...unpriced])];
 
   const byModel = getUsageByModel(scope);
   const models = Object.keys(byModel).sort();
@@ -153,7 +165,42 @@ export function UsageModal({ workKey, workTitle, onClose }: UsageModalProps) {
           </div>
         )}
 
-        <div className={`mt-5 p-3 rounded-lg border ${reasoningHeavy ? 'border-amber-300 bg-amber-50' : 'border-gray-200 bg-gray-50'}`}>
+        <div className="mt-5 p-3 rounded-lg border border-gray-200 bg-gray-50 text-xs text-gray-700">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2">
+              <b className="text-gray-800">하루 사용 금액 한도</b>
+              <span>$</span>
+              <input
+                type="number"
+                min="0"
+                step="0.1"
+                value={limitText}
+                placeholder="없음"
+                onChange={e => { setLimitText(e.target.value); saveDailyLimit(Number(e.target.value) || null); }}
+                className="w-20 px-2 py-1 border border-gray-300 rounded text-right bg-white"
+              />
+            </label>
+            <span className={budget.exceeded ? 'text-amber-700 font-medium' : 'text-gray-500'}>
+              오늘 {formatDollars(budget.spent)} 사용{budget.limit !== null && ` / ${formatDollars(budget.allowance)}`}{budget.exceeded && ' — 자동 번역 멈춤'}
+            </span>
+          </div>
+          <p className="mt-1 text-gray-500">
+            한도에 닿으면 자동 번역과 작품 노트 자동 갱신을 멈춥니다. 직접 누른 번역은 됩니다. 이미 보낸 요청은 끝까지 진행돼 조금 넘을 수 있고, 이 브라우저에서 쓴 금액만 셉니다. 비우면 한도가 없습니다.
+          </p>
+          {budget.limit !== null && priceRows.length > 0 && (
+            <div className={`mt-2 p-2 rounded border ${unpriced.length > 0 ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-gray-200 bg-white'}`}>
+              <p>{unpriced.length === 0 ? '단가를 저장했습니다. 이제 한도가 적용됩니다.' : '단가가 없는 모델은 금액을 계산할 수 없어 한도가 걸리지 않습니다. 가격표를 보고 100만 토큰당 달러를 넣어 주세요.'}</p>
+              {priceRows.map(model => (
+                <div key={model} className="mt-1 flex items-center gap-1">
+                  <span className="font-mono mr-1">{model}</span>
+                  {models.includes(model) ? '위 표의 단가 칸에 넣어 주세요.' : <>{priceInput(model, 'input', '입력')}{priceInput(model, 'cachedInput', '캐시')}{priceInput(model, 'cacheWrite', '쓰기')}{priceInput(model, 'output', '출력')}</>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className={`mt-3 p-3 rounded-lg border ${reasoningHeavy ? 'border-amber-300 bg-amber-50' : 'border-gray-200 bg-gray-50'}`}>
           <label className="flex items-start gap-2 cursor-pointer">
             <input type="checkbox" checked={reduceReasoning} onChange={toggleReduceReasoning} className="mt-0.5" />
             <span className="text-xs text-gray-700">

@@ -40,6 +40,8 @@ interface AppHeaderProps {
   onOpenReview: () => void;
   onCloseSession: () => void;
   autoTranslate: boolean;
+  /** 하루 사용 금액 한도에 닿아 자동 번역이 멈춘 상태 */
+  isBudgetExceeded: boolean;
   onToggleAutoTranslate: () => void;
   /** 1차 번역을 맡는 엔진. 나머지 한 쪽은 재요청(다시 읽기) 보조로만 쓰임 */
   mainEngine: MainEngine;
@@ -132,7 +134,7 @@ export function AppHeader(props: AppHeaderProps) {
   const {
     loadedFilename, imageCount, viewMode, onToggleViewMode, scriptStyle, onScriptStyleChange, isEditingBoxes, onToggleEditingBoxes, isPeeking, onPeek,
     scale, onZoomIn, onZoomOut, onAddFiles, exportProgress, onExportAll, isDriveSyncing, driveTargetName, onSaveToDrive, onOpenGlossary, glossaryCandidateCount, onOpenWorkNotes,
-    onOpenStorage, onOpenUsage, onOpenOptions, reviewCount, onOpenReview, onCloseSession, autoTranslate, onToggleAutoTranslate, mainEngine, onSwapEngines,
+    onOpenStorage, onOpenUsage, onOpenOptions, reviewCount, onOpenReview, onCloseSession, autoTranslate, isBudgetExceeded, onToggleAutoTranslate, mainEngine, onSwapEngines,
     openAiVersion, onOpenAiVersionChange, openaiKey, onOpenaiKeyChange, geminiVersion, onGeminiVersionChange, googleKey, onGoogleKeyChange,
   } = props;
   const hasImages = imageCount > 0;
@@ -308,10 +310,10 @@ export function AppHeader(props: AppHeaderProps) {
 
         <button
           onClick={onToggleAutoTranslate}
-          title={autoTranslate ? '자동 번역 ON: 페이지를 넘기면 보이는 페이지와 다음 페이지들을 자동으로 번역합니다. 클릭하면 끕니다.' : '자동 번역 OFF: 대본 패널에서 페이지별로 번역할 수 있습니다.'}
-          className={`${actionButton} ${autoTranslate ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100' : 'bg-gray-100 text-gray-500 border-gray-300 hover:bg-gray-200'}`}
+          title={autoTranslate && isBudgetExceeded ? '오늘 사용 금액이 한도에 닿아 자동 번역을 멈췄습니다. 사용량 창에서 한도를 바꿀 수 있습니다.' : autoTranslate ? '자동 번역 ON: 페이지를 넘기면 보이는 페이지와 다음 페이지들을 자동으로 번역합니다. 클릭하면 끕니다.' : '자동 번역 OFF: 대본 패널에서 페이지별로 번역할 수 있습니다.'}
+          className={`${actionButton} ${autoTranslate && isBudgetExceeded ? 'bg-amber-50 text-amber-700 border-amber-300 hover:bg-amber-100' : autoTranslate ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100' : 'bg-gray-100 text-gray-500 border-gray-300 hover:bg-gray-200'}`}
         >
-          {autoTranslate ? <Zap size={12} /> : <ZapOff size={12} />} <span className={WIDE_LABEL}>자동 번역</span> {autoTranslate ? 'ON' : 'OFF'}
+          {autoTranslate && !isBudgetExceeded ? <Zap size={12} /> : <ZapOff size={12} />} <span className={WIDE_LABEL}>자동 번역</span> {autoTranslate ? (isBudgetExceeded ? '한도' : 'ON') : 'OFF'}
         </button>
 
         {/* 번역 엔진: 메인이 1차 번역(원문 인식·번역)을 맡고, 서브는 품질 검사에 걸린 칸만 다시 읽음 */}

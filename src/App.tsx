@@ -27,8 +27,8 @@ import { resolveDisplayMode, TAG_SCALE_MAX, TAG_SCALE_MIN } from './lib/bubbleDi
 import { loadZipLibrary } from './lib/zipLibrary';
 import { downloadBlob } from './lib/download';
 import { createMangaZip, defaultBackupFilename } from './lib/drive';
-import { summarizeWorkNotes } from './lib/gemini';
-import { summarizeWorkNotesOpenAI } from './lib/openai';
+import { modelNameFor, summarizeWorkNotes } from './lib/gemini';
+import { modelFor, summarizeWorkNotesOpenAI } from './lib/openai';
 import { canvasToBlob, exportFormatFor, renderTranslatedPage } from './lib/exportCanvas';
 import { VIEWER_CHROME_PX } from './lib/overlayLayout';
 import { stripArchiveExtension } from './lib/fileImport';
@@ -45,6 +45,8 @@ import { mergeVoices, notesForPrompt } from './lib/characterVoices';
 import { clearLegacyGlossary, loadLegacyGlossary, mergeIntoStoredGlossary } from './lib/glossaryStore';
 import { isPeekKey, shortcutFor } from './lib/keyboardShortcuts';
 import { setUsageWork } from './lib/usageLog';
+import { allowMoreToday, formatDollars, getBudgetStatus } from './lib/budget';
+import { useUsageVersion } from './hooks/useUsageVersion';
 import { setPromptCacheScope } from './lib/requestTuning';
 import { carryOverWorkData, listKnownWorks, loadWorkAliases, migrateLegacyWorkData, rememberWork, resolveWork, setWorkAlias } from './lib/workIdentity';
 import type { Box2d, GeminiVersion, HoveredBubble, MainEngine, OpenAiVersion, ScriptStyle, TranslationResult, TranslationSettings, UploadedImage, ViewMode } from './types';
@@ -189,7 +191,15 @@ function App() {
     [visibleIndices, allImages.length],
   );
 
+  // 하루 사용 금액 한도 (사용량 창에서 설정). 요청이 끝날 때마다 다시 계산
+  useUsageVersion();
+  const budget = getBudgetStatus();
+  /** 한도 안내를 닫았을 때의 한도. 한도가 바뀌거나 더 쓴 뒤 다시 닿으면 다시 보여 줌 */
+  const [budgetNoticeClosedAt, setBudgetNoticeClosedAt] = useState<number | null>(null);
+
   const queue = useTranslationQueue({
+    paused: budget.exceeded,
+    isOverBudget: () => getBudgetStatus().exceeded,
     images: allImages,
     queue: translationQueue,
     visibleIndices,
@@ -270,10 +280,10 @@ function App() {
 
   // 번역이 쌓이면 노트를 자동으로 갱신 (처음 3장, 이후 10장마다)
   useEffect(() => {
-    if (!autoNotes || !activeKey || allImages.length === 0) return;
+    if (!autoNotes || !activeKey || allImages.length === 0 || budget.exceeded) return;
     const due = notes ? translatedPageCount - notes.pageCount >= NOTES_REFRESH_PAGES : translatedPageCount >= NOTES_FIRST_PAGES;
     if (due) regenerateWorkNotes({ silent: true });
-  }, [translatedPageCount, autoNotes, activeKey, notes?.pageCount]);
+  }, [translatedPageCount, autoNotes, activeKey, notes?.pageCount, budget.exceeded]);
 
   const updateAutoNotes = (enabled: boolean) => {
     setAutoNotes(enabled);
@@ -953,6 +963,7 @@ function App() {
         onOpenReview={() => setIsReviewOpen(true)}
         onCloseSession={handleCloseSession}
         autoTranslate={queue.autoTranslate}
+        isBudgetExceeded={budget.exceeded}
         onToggleAutoTranslate={() => queue.setAutoTranslate(!queue.autoTranslate)}
         mainEngine={mainEngine}
         onSwapEngines={handleSwapEngines}
@@ -989,6 +1000,17 @@ function App() {
           <div className="absolute top-4 left-1/2 transform -translate-x-1/2 z-50 p-3 bg-red-100 border border-red-400 text-red-700 rounded-md shadow-lg flex items-center gap-2">
             <span>{error}</span>
             <button onClick={() => setError(null)} className="ml-2 font-bold text-red-900">&times;</button>
+          </div>
+        )}
+
+        {budget.exceeded && queue.autoTranslate && allImages.length > 0 && budgetNoticeClosedAt !== budget.allowance && (
+          <div role="status" className="absolute top-5 left-1/2 -translate-x-1/2 z-40 w-max max-w-[calc(100%-3rem)] px-3 py-1.5 rounded-lg shadow-lg bg-amber-50 border border-amber-300 text-xs text-amber-900 flex items-center gap-3">
+            <span className="break-keep">
+              오늘 사용 금액이 {formatDollars(budget.spent)}로 한도 {formatDollars(budget.allowance)}에 닿아 자동 번역을 멈췄습니다.
+            </span>
+            <button onClick={allowMoreToday} className="shrink-0 px-2 py-0.5 rounded border border-amber-400 bg-white font-medium hover:bg-amber-100">오늘만 {formatDollars(budget.limit ?? 0)} 더 쓰기</button>
+            <button onClick={() => setIsUsageOpen(true)} className="shrink-0 font-medium hover:underline">한도 바꾸기</button>
+            <button onClick={() => setBudgetNoticeClosedAt(budget.allowance)} title="안내 닫기" className="shrink-0 font-bold">&times;</button>
           </div>
         )}
 
@@ -1055,7 +1077,7 @@ function App() {
                   pageErrors={queue.pageErrors}
                   hasApiKey={queue.hasApiKey}
                   mainEngineLabel={mainEngine === 'gemini' ? 'Gemini' : 'OpenAI'}
-                  autoTranslate={queue.autoTranslate}
+                  autoTranslate={queue.autoTranslate && !budget.exceeded}
                   hoveredBubble={hoveredBubble}
                   onHoverBubble={setHoveredBubble}
                   pendingBubbleIds={pendingBubbleIds}
@@ -1189,7 +1211,7 @@ function App() {
       )}
 
       {isUsageOpen && (
-        <UsageModal workKey={work.key} workTitle={work.title} onClose={() => setIsUsageOpen(false)} />
+        <UsageModal workKey={work.key} workTitle={work.title} mainModel={mainEngine === 'gemini' ? modelNameFor(geminiVersion) : modelFor(openAiVersion)} onClose={() => setIsUsageOpen(false)} />
       )}
 
       {pendingImport && (
