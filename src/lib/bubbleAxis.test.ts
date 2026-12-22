@@ -54,3 +54,30 @@ describe('layoutBubbleText — 한쪽이 그림에 가려진 말풍선', () => {
     expect(layout.fontSize).toBeGreaterThanOrEqual(font * 0.75);
   });
 });
+
+describe('layoutBubbleText — 넓은 말풍선의 오른쪽 아래가 머리에 가려짐', () => {
+  const measure = (t: string, f: number) => Array.from(t).reduce((a, c) => a + (c === '\u200b' ? 0 : /[ .,!?]/.test(c) ? 0.3 : 0.9), 0) * f;
+  /** 위(높이 60)는 폭 220, 그 아래(높이 50)는 왼쪽 120만 남은 ㄱ자 모양 */
+  const rows: [number, number][] = [];
+  for (let y = 0; y < 110; y++) rows.push(y < 60 ? [100, 320] : [100, 220]);
+  const area = rows.reduce((a, [l, r]) => a + r - l, 0);
+  const shape: BubbleShape = {
+    top: 100, rowHeight: 1, rows,
+    centerX: rows.reduce((a, [l, r]) => a + ((l + r) / 2) * (r - l), 0) / area,
+    centerY: 100 + rows.reduce((a, [l, r], y) => a + (y + 0.5) * (r - l), 0) / area,
+  };
+
+  it.each([11, 12, 13])('좁은 왼쪽 아래로 몰리지 않고 말풍선 가운데 가까이 놓인다 (font %d)', font => {
+    const layout = layoutBubbleText('저한테 볼일 있으시면 빨리 끝내 주세요. 집에 가고 싶어요.', shape, 1000, 1000, measure, font * 0.8, font)!;
+    const middle = layout.lines.reduce((a, l) => a + l.cx, 0) / layout.lines.length;
+    expect(Math.abs(middle - shape.centerX)).toBeLessThan(font * 1.5);
+    expect(layout.fontSize).toBeGreaterThanOrEqual(font * 0.8 - 1e-6);
+    for (const l of layout.lines) {
+      const half = measure(l.text, layout.fontSize) / 2;
+      for (let y = Math.floor(l.top); y < Math.floor(l.top + layout.lineHeight); y++) {
+        expect(l.cx - half).toBeGreaterThanOrEqual(rows[y - 100][0]);
+        expect(l.cx + half).toBeLessThanOrEqual(rows[y - 100][1]);
+      }
+    }
+  });
+});

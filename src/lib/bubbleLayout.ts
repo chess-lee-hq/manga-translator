@@ -274,9 +274,9 @@ function tryFit(
 }
 
 /** 계단·쏠림이 이보다 작으면(글자 크기 배수) 그대로 둠 — 보통 말풍선은 배치가 바뀌지 않게 */
-const TIDY = { stagger: 0.25, offCenter: 0.6, minScale: 0.85, maxShiftLines: 2.5, wideLineEm: 7 } as const;
+const TIDY = { stagger: 0.25, offCenter: 0.6, aside: 1.5, asideWeight: 0.75, asideMinScale: 0.8, minScale: 0.85, maxShiftLines: 2.5, wideLineEm: 7, asideLineEm: [9, 11] } as const;
 
-/** 배치가 고르지 않은 정도 (글자 크기 배수). stagger: 줄 가운데들이 벌어진 폭, offCenter: 줄이 그 높이의 말풍선 가운데에서 벗어난 평균 */
+/** 배치가 고르지 않은 정도 (글자 크기 배수). stagger: 줄 가운데들이 벌어진 폭, offCenter: 줄이 그 높이의 말풍선 가운데에서 벗어난 평균, aside: 글 덩어리가 말풍선 전체의 가운데에서 옆으로 벗어난 거리 */
 function unevenness(lines: BubbleLine[], shape: PxShape, fontSize: number, lineHeight: number, measure: Measure) {
   const measureAt = (t: string) => measure(t, fontSize);
   const centers = lines.map(l => l.cx - opticalShift(l.text, measureAt));
@@ -285,28 +285,36 @@ function unevenness(lines: BubbleLine[], shape: PxShape, fontSize: number, lineH
     const span = bandSpan(shape, l.top, l.top + lineHeight);
     if (span) off += Math.abs(centers[i] - (span[0] + span[1]) / 2);
   });
-  return { stagger: (Math.max(...centers) - Math.min(...centers)) / fontSize, offCenter: off / lines.length / fontSize };
+  const middleX = centers.reduce((a, b) => a + b, 0) / centers.length;
+  return {
+    stagger: (Math.max(...centers) - Math.min(...centers)) / fontSize,
+    offCenter: off / lines.length / fontSize,
+    aside: Math.abs(middleX - shape.centerX) / fontSize,
+  };
 }
 
 /**
  * 말풍선 한쪽이 그림에 가려 줄이 계단처럼 밀리거나 한쪽으로 쏠린 배치만 다시 찾음:
+ * (넓은 말풍선 아래쪽이 머리에 가려, 남은 좁은 쪽 가운데로 몰린 배치도 — 위의 넓은 자리로 올리면 말풍선 가운데에 놓임)
  * 글 덩어리를 위아래로 옮기고, 줄을 더 좁게 나누고, 글자를 조금(minScale까지) 줄여 본 것 중 가장 고른 것.
  */
 function tidyLines(text: string, shape: PxShape, found: { fontSize: number; lineHeight: number; lines: BubbleLine[] }, minFont: number, measure: Measure) {
   const cost = (lines: BubbleLine[], fontSize: number, lineHeight: number) => {
-    const { stagger, offCenter } = unevenness(lines, shape, fontSize, lineHeight, measure);
+    const { stagger, offCenter, aside } = unevenness(lines, shape, fontSize, lineHeight, measure);
     const middle = (lines[0].top + lines[lines.length - 1].top + lineHeight) / 2;
-    return stagger * 3 + offCenter + (Math.abs(middle - shape.centerY) / lineHeight) * 0.4 + (1 - fontSize / found.fontSize) * 6;
+    return stagger * 3 + offCenter + aside * TIDY.asideWeight + (Math.abs(middle - shape.centerY) / lineHeight) * 0.4 + (1 - fontSize / found.fontSize) * 6;
   };
   const now = unevenness(found.lines, shape, found.fontSize, found.lineHeight, measure);
-  if (found.lines.length < 2 || (now.stagger <= TIDY.stagger && now.offCenter <= TIDY.offCenter)) return found;
+  const aside = now.aside > TIDY.aside;
+  if (!aside && (found.lines.length < 2 || (now.stagger <= TIDY.stagger && now.offCenter <= TIDY.offCenter))) return found;
 
   let best = found;
   let bestCost = cost(found.lines, found.fontSize, found.lineHeight);
   const lineHeightEm = found.lineHeight / found.fontSize;
   const maxLines = Math.max(BUBBLE_FIT.narrowMaxLines, found.lines.length);
   const longest = Math.max(...text.split(/\s+/).map(word => measure(word, 1)));
-  for (let scale = 1; scale >= TIDY.minScale - 1e-6; scale -= 0.05) {
+  const minScale = aside ? TIDY.asideMinScale : TIDY.minScale;
+  for (let scale = 1; scale >= minScale - 1e-6; scale -= aside ? 0.025 : 0.05) {
     const fontSize = found.fontSize * scale;
     if (fontSize < minFont - 1e-6) break;
     const lineHeight = fontSize * lineHeightEm;
@@ -316,9 +324,10 @@ function tidyLines(text: string, shape: PxShape, found: { fontSize: number; line
     const innerBottom = shape.top + shape.rows.length * shape.rowHeight - insetY;
     const measureAt = (t: string) => measure(t, fontSize);
     // 줄을 조금 넓게 쓰면 줄 수가 줄어 가려지지 않은 쪽에 모아 놓을 수 있음
-    const caps = [BUBBLE_FIT.narrowLineEm, TIDY.wideLineEm].map(em => Math.max(em, longest) * fontSize);
-    for (let count = 2; count <= maxLines; count++) {
-      for (let shift = -TIDY.maxShiftLines; shift <= TIDY.maxShiftLines; shift += 0.5) {
+    // (옆으로 쏠렸을 때는 더 넓게까지 — 가려지지 않은 넓은 쪽은 대개 높이가 낮음)
+    const caps = [BUBBLE_FIT.narrowLineEm, TIDY.wideLineEm, ...(aside ? TIDY.asideLineEm : [])].map(em => Math.max(em, longest) * fontSize);
+    for (let count = Math.min(2, found.lines.length); count <= maxLines; count++) {
+      for (let shift = -TIDY.maxShiftLines; shift <= TIDY.maxShiftLines; shift += aside ? 0.125 : 0.5) {
         const top = shape.centerY - (count * lineHeight) / 2 + shift * lineHeight;
         if (top < innerTop || top + count * lineHeight > innerBottom) continue;
         const spans: [number, number][] = [];
