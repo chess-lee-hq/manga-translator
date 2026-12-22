@@ -1,23 +1,11 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
 import { BarChart3, RotateCcw, X } from 'lucide-react';
 import {
-  baseModelOf, clearWorkUsage, estimateCost, getUsageByModel, getUsageVersion, loadModelPrices, resetUsageTotals, saveModelPrices, subscribeUsage, sumUsage,
+  baseModelOf, clearWorkUsage, estimateCost, formatTokens, getUsageByModel, loadModelPrices, resetUsageTotals, saveModelPrices, sumUsage,
   type ModelPrice, type UsageTotals,
 } from '../lib/usageLog';
+import { useUsageVersion } from '../hooks/useUsageVersion';
 import { isReduceReasoningEnabled, listReasoningUnsupportedModels, setReduceReasoning } from '../lib/requestTuning';
-
-/** 사용량이 기록될 때마다 다시 그리도록 구독합니다. */
-export function useUsageVersion() {
-  return useSyncExternalStore(subscribeUsage, getUsageVersion);
-}
-
-/** 12345 → "12.3k" */
-export function formatTokens(value: number): string {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
-  if (value >= 10_000) return `${Math.round(value / 1000)}k`;
-  if (value >= 1000) return `${(value / 1000).toFixed(1)}k`;
-  return String(value);
-}
 
 const percent = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 

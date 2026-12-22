@@ -1,4 +1,4 @@
-import JSZip from 'jszip';
+import { loadZipLibrary } from './zipLibrary';
 import type { Correction } from './corrections';
 import type { Glossary, TranslationCache, UploadedImage } from '../types';
 import { extractMangaZip } from './drive';
@@ -91,7 +91,7 @@ export async function importFiles(fileList: FileList | File[]): Promise<ImportRe
   let loadedFilename: string | undefined;
 
   if (archiveFile) {
-    const zip = await JSZip.loadAsync(archiveFile);
+    const zip = await (await loadZipLibrary()).loadAsync(archiveFile);
     if (zip.file('manga_data.json')) {
       const restored = await importBackupZip(archiveFile, stripArchiveExtension(archiveFile.name));
       return { ...restored, archiveFileName: archiveFile.name };

@@ -200,3 +200,11 @@ export function estimateCost(totals: UsageTotals, price: ModelPrice | undefined)
 if (typeof window !== 'undefined') {
   (window as unknown as { __mangaTokenUsage: unknown }).__mangaTokenUsage = byProvider;
 }
+
+/** 12345 → "12.3k" */
+export function formatTokens(value: number): string {
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 10_000) return `${Math.round(value / 1000)}k`;
+  if (value >= 1000) return `${(value / 1000).toFixed(1)}k`;
+  return String(value);
+}

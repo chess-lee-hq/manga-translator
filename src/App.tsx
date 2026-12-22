@@ -1,20 +1,16 @@
-import JSZip from 'jszip';
-import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent } from 'react';
 import { AppHeader } from './components/AppHeader';
-import { DriveModal } from './components/DriveModal';
 import { EmptyState } from './components/EmptyState';
-import { GlossaryModal, type GlossaryDraft } from './components/GlossaryModal';
-import { ImportChoiceModal } from './components/ImportChoiceModal';
+import type { GlossaryDraft } from './components/GlossaryModal';
+import {
+  DriveModal, GlossaryModal, ImportChoiceModal, preloadDeferred, ReviewHubModal, StorageModal, TranslationOptionsModal, UsageModal, WorkNotesModal,
+} from './components/deferredModals';
 import { MangaViewer } from './components/MangaViewer';
 import { PageNavigator } from './components/PageNavigator';
 import { ScriptPanel } from './components/ScriptPanel';
-import { ReviewHubModal, type ReviewItem, type TranslationChange } from './components/ReviewHubModal';
+import type { ReviewItem, TranslationChange } from './components/ReviewHubModal';
 import type { LineRef } from './lib/consistency';
 import type { PolishProposal } from './lib/polish';
-import { StorageModal } from './components/StorageModal';
-import { TranslationOptionsModal } from './components/TranslationOptionsModal';
-import { UsageModal } from './components/UsageModal';
-import { WorkNotesModal } from './components/WorkNotesModal';
 import { useDriveSync } from './hooks/useDriveSync';
 import { usePolishPass } from './hooks/usePolishPass';
 import { useOcrCrossCheck } from './hooks/useOcrCrossCheck';
@@ -28,6 +24,7 @@ import { useSessionPersistence, type RestoredSession } from './hooks/useSessionP
 import { getCacheKey, useTranslationCache } from './hooks/useTranslationCache';
 import { useTranslationQueue } from './hooks/useTranslationQueue';
 import { resolveDisplayMode, TAG_SCALE_MAX, TAG_SCALE_MIN } from './lib/bubbleDisplay';
+import { loadZipLibrary } from './lib/zipLibrary';
 import { downloadBlob } from './lib/download';
 import { createMangaZip, defaultBackupFilename } from './lib/drive';
 import { summarizeWorkNotes } from './lib/gemini';
@@ -136,6 +133,9 @@ function App() {
     return identity;
   }, [rawWorkName, workAliases]);
   const workName = work.key;
+
+  // 창·압축 라이브러리는 첫 화면이 뜬 뒤 미리 받아 둠
+  useEffect(() => preloadDeferred(), []);
 
   // 화면에서 내린 페이지(작업 닫기·새로 열기·삭제)의 이미지 주소(blob:)를 해제해 메모리를 돌려줌
   const shownSrcsRef = useRef<Set<string>>(new Set());
@@ -829,7 +829,7 @@ function App() {
     setExportProgress({ done: 0, total: images.length });
     const renderOptions = getRenderOptions();
     try {
-      const zip = new JSZip();
+      const zip = new (await loadZipLibrary())();
       const padLength = Math.max(3, String(images.length).length);
       let failed = 0;
 
@@ -1043,6 +1043,7 @@ function App() {
         )}
       </main>
 
+      <Suspense fallback={null}>
       {glossaryDraft && (
         <GlossaryModal
           glossary={glossary}
@@ -1148,6 +1149,7 @@ function App() {
       {drive.driveFiles && (
         <DriveModal files={drive.driveFiles} onSelect={drive.loadDriveFile} onClose={drive.closeDriveFiles} />
       )}
+      </Suspense>
     </div>
   );
 }

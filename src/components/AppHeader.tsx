@@ -1,7 +1,7 @@
 import { ArrowLeftRight, ClipboardCheck, BarChart3, BookOpen, Database, Settings2, Bot, Cloud, Cpu, Download, GripVertical, Image as ImageIcon, Key, Layers, Loader2, NotebookPen, PanelRight, Upload, X, Zap, ZapOff, ZoomIn, ZoomOut } from 'lucide-react';
 import type { GeminiVersion, MainEngine, OpenAiVersion, ScriptStyle, ViewMode } from '../types';
-import { getUsageByModel, sumUsage } from '../lib/usageLog';
-import { formatTokens, useUsageVersion } from './UsageModal';
+import { formatTokens, getUsageByModel, sumUsage } from '../lib/usageLog';
+import { useUsageVersion } from '../hooks/useUsageVersion';
 import { VersionBadge } from './VersionBadge';
 
 interface AppHeaderProps {

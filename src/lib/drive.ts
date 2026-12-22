@@ -1,6 +1,6 @@
 import { buildCacheKey } from "./cacheKey";
 import { sanitizeResults } from "./results";
-import JSZip from 'jszip';
+import { loadZipLibrary } from './zipLibrary';
 import type { Correction } from './corrections';
 import type { TranslationResult } from './gemini';
 
@@ -124,7 +124,7 @@ export async function createMangaZip(
   notes?: string,
   corrections?: Correction[],
 ): Promise<Blob> {
-  const zip = new JSZip();
+  const zip = new (await loadZipLibrary())();
   const manifest: MangaSaveData = {
     version: '1.0',
     timestamp: new Date().toISOString(),
@@ -168,7 +168,7 @@ export async function extractMangaZip(zipBlob: Blob): Promise<{
   notes?: string,
   corrections?: Correction[],
 }> {
-  const zip = await JSZip.loadAsync(await zipBlob.arrayBuffer());
+  const zip = await (await loadZipLibrary()).loadAsync(await zipBlob.arrayBuffer());
   const dataFile = zip.file("manga_data.json");
   if (!dataFile) throw new Error("Invalid manga save file: missing manga_data.json");
   
