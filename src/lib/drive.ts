@@ -1,6 +1,7 @@
 import { buildCacheKey } from "./cacheKey";
 import { sanitizeResults } from "./results";
 import { loadZipLibrary } from './zipLibrary';
+import { sanitizeVoices, type CharacterVoice } from './characterVoices';
 import type { Correction } from './corrections';
 import type { TranslationResult } from './gemini';
 
@@ -11,6 +12,8 @@ export interface MangaSaveData {
   glossary?: Record<string, string>;
   /** 작품 노트 (인물·말투 요약) */
   notes?: string;
+  /** 인물별 말투표 */
+  characters?: CharacterVoice[];
   /** 사용자가 직접 고친 번역 기록 */
   corrections?: Correction[];
   images: {
@@ -123,6 +126,7 @@ export async function createMangaZip(
   glossary?: Record<string, string>,
   notes?: string,
   corrections?: Correction[],
+  characters?: CharacterVoice[],
 ): Promise<Blob> {
   const zip = new (await loadZipLibrary())();
   const manifest: MangaSaveData = {
@@ -132,6 +136,7 @@ export async function createMangaZip(
     glossary,
     notes,
     corrections: corrections?.length ? corrections : undefined,
+    characters: characters?.length ? characters : undefined,
     images: []
   };
 
@@ -167,6 +172,7 @@ export async function extractMangaZip(zipBlob: Blob): Promise<{
   glossary?: Record<string, string>,
   notes?: string,
   corrections?: Correction[],
+  characters?: CharacterVoice[],
 }> {
   const zip = await (await loadZipLibrary()).loadAsync(await zipBlob.arrayBuffer());
   const dataFile = zip.file("manga_data.json");
@@ -198,5 +204,5 @@ export async function extractMangaZip(zipBlob: Blob): Promise<{
     }
   }
 
-  return { images: loadedImages, translations: loadedTranslations, lastReadPage: manifest.lastReadPage || 0, glossary: manifest.glossary, notes: manifest.notes, corrections: Array.isArray(manifest.corrections) ? manifest.corrections : undefined };
+  return { images: loadedImages, translations: loadedTranslations, lastReadPage: manifest.lastReadPage || 0, glossary: manifest.glossary, notes: manifest.notes, corrections: Array.isArray(manifest.corrections) ? manifest.corrections : undefined, characters: sanitizeVoices(manifest.characters) };
 }

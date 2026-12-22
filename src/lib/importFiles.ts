@@ -1,3 +1,4 @@
+import type { CharacterVoice } from './characterVoices';
 import { loadZipLibrary } from './zipLibrary';
 import type { Correction } from './corrections';
 import type { Glossary, TranslationCache, UploadedImage } from '../types';
@@ -13,6 +14,8 @@ export interface ImportResult {
   glossary?: Glossary;
   /** 백업에 들어 있던 작품 노트 */
   notes?: string;
+  /** 백업에 들어 있던 인물별 말투표 */
+  characters?: CharacterVoice[];
   /** 백업에 들어 있던 "내가 고친 번역" 기록 */
   corrections?: Correction[];
   lastReadPage?: number;
@@ -65,7 +68,7 @@ async function loadCandidates(candidates: { file: File; sortKey: string; mimeTyp
 
 /** 백업 ZIP(manga_data.json 포함)을 읽습니다. */
 export async function importBackupZip(zipBlob: Blob, name: string): Promise<ImportResult> {
-  const { images, translations, lastReadPage, glossary, notes, corrections } = await extractMangaZip(zipBlob);
+  const { images, translations, lastReadPage, glossary, notes, corrections, characters } = await extractMangaZip(zipBlob);
   const loaded = await loadCandidates(images.map(img => ({ file: img.file, sortKey: img.file.name, mimeType: img.mimeType })));
   return {
     mode: 'backup',
@@ -73,6 +76,7 @@ export async function importBackupZip(zipBlob: Blob, name: string): Promise<Impo
     translations,
     glossary,
     notes,
+    characters,
     corrections,
     lastReadPage,
     loadedFilename: name,

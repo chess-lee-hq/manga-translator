@@ -1,7 +1,13 @@
 import { Loader2, NotebookPen, PenLine, RefreshCw, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import type { Correction } from '../lib/corrections';
+import { sanitizeVoices, type CharacterVoice } from '../lib/characterVoices';
 import type { WorkNotes } from '../lib/workNotes';
+import { VoiceTable } from './VoiceTable';
+
+type NotesDraft = { text: string; characters: CharacterVoice[] };
+const draftOf = (notes: WorkNotes | null): NotesDraft => ({ text: notes?.text ?? '', characters: notes?.characters ?? [] });
+const sameDraft = (a: NotesDraft, b: NotesDraft) => JSON.stringify(a) === JSON.stringify(b);
 
 interface WorkNotesModalProps {
   workName: string;
@@ -11,8 +17,8 @@ interface WorkNotesModalProps {
   isRegenerating: boolean;
   canRegenerate: boolean;
   autoUpdate: boolean;
-  onSave: (text: string) => void;
-  onRegenerate: () => void;
+  onSave: (draft: NotesDraft) => void;
+  onRegenerate: (draft: NotesDraft) => void;
   onToggleAutoUpdate: () => void;
   /** 대본에서 직접 고친 번역 (최신이 앞) */
   corrections: Correction[];
@@ -25,18 +31,26 @@ export function WorkNotesModal({
   workName, notes, recentPairCount, isRegenerating, canRegenerate, autoUpdate,
   onSave, onRegenerate, onToggleAutoUpdate, corrections, onRemoveCorrection, onClearCorrections, onClose,
 }: WorkNotesModalProps) {
-  const [text, setText] = useState(notes?.text ?? '');
-  const [syncedAt, setSyncedAt] = useState(notes?.updatedAt ?? '');
+  const [draft, setDraft] = useState(() => draftOf(notes));
+  /** 편집창이 마지막으로 받아 온 저장 내용 */
+  const [synced, setSynced] = useState(() => ({ at: notes?.updatedAt ?? '', saved: draftOf(notes) }));
 
-  // 자동 갱신으로 노트가 바뀌면 편집창에도 반영
-  if ((notes?.updatedAt ?? '') !== syncedAt) {
-    setSyncedAt(notes?.updatedAt ?? '');
-    setText(notes?.text ?? '');
+  // 자동 갱신으로 노트가 바뀌면 편집창에도 반영. 고치던 중이면 고친 내용을 지우지 않음
+  if ((notes?.updatedAt ?? '') !== synced.at) {
+    if (sameDraft(draft, synced.saved)) setDraft(draftOf(notes));
+    setSynced({ at: notes?.updatedAt ?? '', saved: draftOf(notes) });
   }
+
+  /** 이름을 안 적은 줄은 빼고 저장 */
+  const cleanDraft = () => {
+    const next = { text: draft.text, characters: sanitizeVoices(draft.characters) };
+    setDraft(next);
+    return next;
+  };
 
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm transition-all">
-      <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full p-6 animate-in fade-in zoom-in duration-200 max-h-[85vh] flex flex-col overflow-y-auto">
+      <div className="bg-white rounded-xl shadow-2xl max-w-3xl w-full p-6 animate-in fade-in zoom-in duration-200 max-h-[85vh] flex flex-col overflow-y-auto">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-3 text-teal-600">
             <NotebookPen size={24} />
@@ -52,12 +66,17 @@ export function WorkNotesModal({
           인물별 말투나 호칭처럼 계속 유지할 규칙을 적어두면 번역이 흔들리지 않습니다. 직접 수정해도 됩니다.
         </p>
 
+        <div className="mb-4 shrink-0">
+          <VoiceTable voices={draft.characters} onChange={characters => setDraft(prev => ({ ...prev, characters }))} />
+        </div>
+
         <textarea
-          value={text}
-          onChange={e => setText(e.target.value)}
-          rows={9}
-          placeholder={'예시)\n- 주인공(료): 거친 반말, 어미 "~다고", 상대를 "너"라고 부름\n- 스승: 정중한 존댓말, 주인공을 "료 군"이라고 부름\n- 고유명사: 雷神流 → 뇌신류'}
-          className="min-h-[160px] w-full p-3 text-sm text-gray-800 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none font-mono leading-relaxed"
+          value={draft.text}
+          onChange={e => setDraft(prev => ({ ...prev, text: e.target.value }))}
+          rows={5}
+          aria-label="그 밖의 메모"
+          placeholder={'그 밖의 메모 — 예시)\n- 고유명사: 雷神流 → 뇌신류\n- 톤: 진지한 무협물, 농담은 짧게'}
+          className="min-h-[110px] shrink-0 w-full p-3 text-sm text-gray-800 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none font-mono leading-relaxed"
         />
 
         <div className="mt-4 border border-gray-200 rounded-lg flex flex-col min-h-0">
@@ -119,7 +138,7 @@ export function WorkNotesModal({
           </span>
           <div className="flex items-center gap-2 shrink-0">
             <button
-              onClick={onRegenerate}
+              onClick={() => onRegenerate(cleanDraft())}
               disabled={!canRegenerate || isRegenerating}
               title={canRegenerate ? '지금까지 번역된 대사로 노트를 다시 정리합니다 (번역 엔진 요청 1회)' : 'API 키와 번역된 대사가 필요합니다'}
               className="flex items-center gap-1.5 px-3 py-2 bg-teal-50 text-teal-700 border border-teal-200 rounded-lg text-sm font-medium hover:bg-teal-100 disabled:opacity-50"
@@ -127,7 +146,7 @@ export function WorkNotesModal({
               {isRegenerating ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} AI로 다시 정리
             </button>
             <button
-              onClick={() => { onSave(text); onClose(); }}
+              onClick={() => { onSave(cleanDraft()); onClose(); }}
               className="px-4 py-2 bg-teal-600 text-white rounded-lg text-sm font-medium hover:bg-teal-700"
             >
               저장

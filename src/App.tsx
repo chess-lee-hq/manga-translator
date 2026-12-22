@@ -40,7 +40,8 @@ import { rereadBubble, retranslateText, shortenTranslation, translateRegion } fr
 import { buildCorrectionSection, loadCorrections, mergeCorrections, saveCorrections } from './lib/corrections';
 import { filterCandidates } from './lib/glossaryCandidates';
 import { buildContextInstruction, collectRecentPairs, collectUnsummarizedPairs, recentPairLimit } from './lib/translationContext';
-import { saveWorkNotes } from './lib/workNotes';
+import { saveWorkNotes, type WorkNotes } from './lib/workNotes';
+import { mergeVoices, notesForPrompt } from './lib/characterVoices';
 import { clearLegacyGlossary, loadLegacyGlossary, mergeIntoStoredGlossary } from './lib/glossaryStore';
 import { isPeekKey, shortcutFor } from './lib/keyboardShortcuts';
 import { setUsageWork } from './lib/usageLog';
@@ -159,6 +160,13 @@ function App() {
 
   const { glossary, mergeGlossary, removeGlossaryEntries } = useGlossary(workName);
   const { notes, saveNotes } = useWorkNotes(workName);
+  /** 번역 프롬프트에 넣는 노트: 자유 메모 + 인물별 말투표 */
+  const notesText = notesForPrompt(notes);
+  /** 노트를 정리하는 요청이 돌아왔을 때, 그사이 사용자가 고친 말투표를 덮어쓰지 않도록 */
+  const notesRef = useRef(notes);
+  useEffect(() => {
+    notesRef.current = notes;
+  });
   // 대본에서 직접 고친 번역 — 다음 번역에 교정 예시로 반영
   const { corrections, recordCorrection, removeCorrection, clearCorrections, mergeImported: mergeImportedCorrections } = useCorrections(workName);
   // 작품 노트를 정리할 때 함께 받은 단어장 후보 (단어장에 이미 들어간 건 화면에서 숨김)
@@ -189,7 +197,7 @@ function App() {
     // 저장된 번역 기록을 다 읽기 전에 자동 번역을 시작하면 이미 번역한 페이지를 다시 요청하게 됨
     ready: isCacheReady,
     onPageTranslated: setPageResults,
-    notes: notes?.text,
+    notes: notesText,
     corrections,
   });
 
@@ -218,7 +226,7 @@ function App() {
    * - 자동 갱신: 노트에 아직 반영되지 않은 페이지의 대사만 보냄 (기존 노트 + 새 대사 → 갱신)
    * - 직접 누른 "다시 정리": 최근 대사 전체로 새로 정리
    */
-  const regenerateWorkNotes = async ({ silent = false }: { silent?: boolean } = {}) => {
+  const regenerateWorkNotes = async ({ silent = false, previous = notes }: { silent?: boolean; previous?: Pick<WorkNotes, 'text' | 'characters'> | null } = {}) => {
     if (notesBusyRef.current || !activeKey || allImages.length === 0) return;
     const incremental = silent && !!notes?.coveredPages;
     const { pairs: newPairs, pageKeys } = collectUnsummarizedPairs(
@@ -233,9 +241,16 @@ function App() {
       const known = Object.keys(glossary);
       const correctionSection = buildCorrectionSection(corrections);
       const result = mainEngine === 'gemini'
-        ? await summarizeWorkNotes(googleKey, geminiVersion, pairs, notes?.text, correctionSection, known)
-        : await summarizeWorkNotesOpenAI(openAiVersion, openaiKey, pairs, notes?.text, correctionSection, known);
-      if (result.notes) saveNotes(result.notes, translatedPageCount, pageKeys);
+        ? await summarizeWorkNotes(googleKey, geminiVersion, pairs, previous?.text, correctionSection, known, previous?.characters)
+        : await summarizeWorkNotesOpenAI(openAiVersion, openaiKey, pairs, previous?.text, correctionSection, known, previous?.characters);
+      if (result.notes || result.characters.length > 0) {
+        saveNotes({
+          text: result.notes || (notesRef.current?.text ?? ''),
+          characters: mergeVoices(notesRef.current?.characters ?? [], result.characters),
+          pageCount: translatedPageCount,
+          coveredPages: pageKeys,
+        });
+      }
 
       // 보낸 대사가 새 페이지 몇 장뿐이어도 "2번 이상 나왔는지"는 이 작품의 번역 기록 전체에서 셈
       const allOriginals = collectRecentPairs(allImages, translationCache, allImages.length, CANDIDATE_CHECK_PAIRS).map(p => p.original);
@@ -295,9 +310,10 @@ function App() {
         else mergeIntoStoredGlossary(targetWork, result.glossary);
         info.push(`단어장 ${glossaryCount}개 항목을 「${targetIdentity.title}」 단어장에 합쳤습니다.`);
       }
-      if (result.notes?.trim()) {
-        if (targetWork === workName) saveNotes(result.notes.trim(), 0);
-        else saveWorkNotes(targetWork, { text: result.notes.trim(), pageCount: 0, updatedAt: new Date().toISOString() });
+      if (result.notes?.trim() || result.characters?.length) {
+        const restored = { text: result.notes?.trim() ?? '', characters: result.characters ?? [], pageCount: 0 };
+        if (targetWork === workName) saveNotes(restored);
+        else saveWorkNotes(targetWork, { ...restored, updatedAt: new Date().toISOString() });
         info.push('작품 노트도 함께 불러왔습니다.');
       }
       if (result.corrections?.length) {
@@ -355,7 +371,7 @@ function App() {
   };
 
   const drive = useDriveSync({
-    buildBackupZip: () => createMangaZip(allImages, translationCache, currentPageIndex, glossary, notes?.text, corrections),
+    buildBackupZip: () => createMangaZip(allImages, translationCache, currentPageIndex, glossary, notes?.text, corrections, notes?.characters),
     defaultFilename: () => defaultBackupFilename(driveFileName, loadedFilename),
     onSaved: filename => setDriveFileName(filename),
     restoreBackup: async (zipBlob, filename) => {
@@ -507,7 +523,7 @@ function App() {
   /** 재번역·새 영역 번역에도 자동 번역과 같은 맥락(작품 노트·앞 대사·내 교정)을 넣음 */
   const settingsWithContext = (imgIndex: number): TranslationSettings => ({
     ...settings,
-    ...buildContextInstruction(notes?.text, collectRecentPairs(allImages, translationCache, imgIndex, recentPairLimit(notes?.text)), corrections),
+    ...buildContextInstruction(notesText, collectRecentPairs(allImages, translationCache, imgIndex, recentPairLimit(notesText)), corrections),
   });
 
   const handleCreateBox = async (imgIndex: number, box: Box2d) => {
@@ -653,7 +669,7 @@ function App() {
   const handleStartPolish = (range: [number, number]) => {
     const sources = consistencyPages.filter(page => page.imgIndex + 1 >= range[0] && page.imgIndex + 1 <= range[1]);
     // 작품 노트·내 교정·단어장은 넣고, 직전 대사는 넣지 않음 (대사 전체를 보여주므로)
-    startPolish(sources, { ...settings, ...buildContextInstruction(notes?.text, [], corrections) }, range);
+    startPolish(sources, { ...settings, ...buildContextInstruction(notesText, [], corrections) }, range);
   };
 
   /** 제안을 적용. 그사이 직접 고친 줄은 건너뜀 */
@@ -1097,8 +1113,12 @@ function App() {
           isRegenerating={isGeneratingNotes}
           canRegenerate={!!activeKey && translatedPageCount > 0}
           autoUpdate={autoNotes}
-          onSave={text => saveNotes(text)}
-          onRegenerate={() => regenerateWorkNotes()}
+          onSave={saveNotes}
+          onRegenerate={draft => {
+            // 저장하지 않은 수정도 먼저 저장해, 그 내용을 바탕으로 정리하고 고정한 줄이 남게 함
+            saveNotes(draft);
+            regenerateWorkNotes({ previous: draft });
+          }}
           onToggleAutoUpdate={() => updateAutoNotes(!autoNotes)}
           corrections={corrections}
           onRemoveCorrection={removeCorrection}

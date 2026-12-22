@@ -2,6 +2,7 @@
  * 번역 기록에서 뽑은 "단어장 후보".
  * 작품 노트를 정리하는 요청에 함께 붙여 받으므로 추가 요청은 없고, 사용자가 단어장 창에서 추가·무시를 고릅니다.
  */
+import { sanitizeVoices, type CharacterVoice } from './characterVoices';
 import { parseJsonResponse, stripFurigana } from './prompt';
 
 export interface GlossaryCandidate {
@@ -9,9 +10,10 @@ export interface GlossaryCandidate {
   translated: string;
 }
 
-/** 작품 노트 정리 요청의 응답: 노트 본문 + 단어장 후보 */
+/** 작품 노트 정리 요청의 응답: 노트 본문 + 인물별 말투표 + 단어장 후보 */
 export interface WorkNotesResult {
   notes: string;
+  characters: CharacterVoice[];
   glossary: GlossaryCandidate[];
 }
 
@@ -65,14 +67,16 @@ function isCandidate(value: unknown): value is GlossaryCandidate {
 export function parseWorkNotesResponse(text: string): WorkNotesResult {
   const trimmed = text.trim();
   try {
-    const parsed = parseJsonResponse<{ notes?: unknown; glossary?: unknown }>(trimmed);
+    const parsed = parseJsonResponse<{ notes?: unknown; characters?: unknown; glossary?: unknown }>(trimmed);
     if (parsed && typeof parsed === 'object' && typeof parsed.notes === 'string') {
-      return { notes: parsed.notes.trim(), glossary: Array.isArray(parsed.glossary) ? parsed.glossary.filter(isCandidate) : [] };
+      // 고정(locked)은 사용자만 정함
+      const characters = sanitizeVoices(parsed.characters).map(({ name, speech, calls }) => ({ name, speech, calls }));
+      return { notes: parsed.notes.trim(), characters, glossary: Array.isArray(parsed.glossary) ? parsed.glossary.filter(isCandidate) : [] };
     }
   } catch {
     // JSON이 아니면 아래에서 본문 전체를 노트로 사용
   }
-  return { notes: trimmed, glossary: [] };
+  return { notes: trimmed, characters: [], glossary: [] };
 }
 
 const countOccurrences = (haystack: string, needle: string) => {

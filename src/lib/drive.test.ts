@@ -25,9 +25,10 @@ describe('백업 ZIP 만들기·풀기', () => {
     const bytes = new Uint8Array([137, 80, 78, 71, 1, 2, 3, 4]);
     const file = new File([bytes], 'p1.png', { type: 'image/png' });
     const results = [{ id: 'a', original_text: 'あ', translated_text: '가', box_2d: [0, 0, 10, 10] as [number, number, number, number] }];
-    const zip = await createMangaZip([{ file, mimeType: 'image/png' }], { [buildCacheKey('p1.png', file.size)]: results }, 0);
+    const zip = await createMangaZip([{ file, mimeType: 'image/png' }], { [buildCacheKey('p1.png', file.size)]: results }, 0, {}, '', [], [{ name: '료', speech: '반말', calls: '', locked: true }]);
 
     const restored = await extractMangaZip(zip);
+    expect(restored.characters).toEqual([{ name: '료', speech: '반말', calls: '', locked: true }]);
     const restoredFile = restored.images[0].file;
     expect(new Uint8Array(await restoredFile.arrayBuffer())).toEqual(bytes);
     expect(restored.translations[buildCacheKey(restoredFile.name, restoredFile.size)]?.[0].translated_text).toBe('가');

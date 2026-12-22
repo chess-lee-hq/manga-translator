@@ -118,11 +118,11 @@ describe('메인 엔진으로 골랐을 때만 쓰는 Gemini 함수들', () => {
   it('summarizeWorkNotes: 노트와 단어장 후보를 함께 파싱한다', async () => {
     generateContent.mockResolvedValue({ text: '{"notes":"- 반말","glossary":[{"original":"拳王","translated":"권왕"}]}' });
     const result = await summarizeWorkNotes('key', '3.6', [{ original: 'あ', translated: '가' }]);
-    expect(result).toEqual({ notes: '- 반말', glossary: [{ original: '拳王', translated: '권왕' }] });
+    expect(result).toEqual({ notes: '- 반말', characters: [], glossary: [{ original: '拳王', translated: '권왕' }] });
   });
 
   it('summarizeWorkNotes: 대사가 없으면 요청 없이 기존 노트를 그대로 돌려준다', async () => {
-    expect(await summarizeWorkNotes('key', '3.6', [], '이전 노트')).toEqual({ notes: '이전 노트', glossary: [] });
+    expect(await summarizeWorkNotes('key', '3.6', [], '이전 노트')).toEqual({ notes: '이전 노트', characters: [], glossary: [] });
     expect(generateContent).not.toHaveBeenCalled();
   });
 });

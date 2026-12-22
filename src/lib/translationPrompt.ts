@@ -1,3 +1,4 @@
+import { MAX_CHARACTERS, voiceRows, type CharacterVoice } from './characterVoices';
 import { buildGlossaryInstruction } from './prompt';
 
 /**
@@ -254,22 +255,28 @@ export function buildWorkNotesPrompt(
   previousNotes?: string,
   correctionSection = '',
   existingGlossary: string[] = [],
+  previousCharacters: CharacterVoice[] = [],
 ): string {
   const known = existingGlossary.slice(0, 60);
-  return `너는 만화 번역 감수자야. 아래는 같은 작품에서 번역한 대사들이야. 두 가지를 만들어.
+  return `너는 만화 번역 감수자야. 아래는 같은 작품에서 번역한 대사들이야. 세 가지를 만들어.
 
 # 1) 작품 노트 (notes)
 다음 페이지를 번역할 때 말투와 표기를 일관되게 유지할 수 있도록 한국어로 정리해.
-- 500자 이내, 불릿(-) 목록으로만 작성.
-- 항목: 등장인물별 말투(반말/존댓말, 거친지 정중한지, 특징적인 어미), 인물 간 호칭, 반복되는 고유명사의 한국어 표기, 작품 전반의 톤.
+- 300자 이내, 불릿(-) 목록으로만 작성.
+- 항목: 반복되는 고유명사의 한국어 표기, 작품 전반의 톤, 인물 관계나 상황처럼 표에 담기 어려운 것. 인물별 말투·호칭은 여기 적지 말고 아래 characters에 적어.
 - 대사에서 확인되는 내용만 적어. 추측은 적지 마.
 
-# 2) 단어장 후보 (glossary)
+# 2) 인물별 말투표 (characters)
+이름으로(모르면 주인공·스승처럼 역할로) 구분할 수 있는 인물만 한 명에 한 줄씩, 최대 ${MAX_CHARACTERS}명.
+- name = 번역에서 쓴 한국어 이름. speech = 말투(반말/존댓말, 거친지 정중한지, 특징적인 어미. 상대에 따라 다르면 그것도), 40자 이내. calls = 누구를 뭐라고 부르는지, "상대→호칭"을 쉼표로 이어서. 모르면 빈 문자열.
+- 대사에서 확인되는 것만. 누구 말인지 분명하지 않은 대사로 말투를 짐작하지 마.
+
+# 3) 단어장 후보 (glossary)
 번역이 흔들리면 안 되는 고유명사(인물 이름·별명, 지명, 조직, 기술·필살기 이름, 작품 고유 용어)만 골라.
 - 되풀이해 나오는 것만 (기존 노트에 나온 이름이 대사에 다시 나오면 포함). 일반 단어·감탄사·조사는 넣지 마.
 - original은 요미가나 괄호 없이 원문 표기 그대로, translated는 지금까지 번역에서 쓴 한국어 표기.
 - 최대 10개. 없으면 빈 배열.
-${known.length ? `- 이미 단어장에 있는 원문은 제외: ${known.join(', ')}\n` : ''}${previousNotes?.trim() ? `\n# 기존 노트 (아래 대사를 반영해 갱신해. 아래 대사에 안 나온 인물·호칭·표기도 지우지 말고 유지하고, 500자를 넘으면 덜 중요한 것부터 줄여)\n${previousNotes.trim()}\n` : ''}${correctionSection ? `\n# ${correctionSection.replace(/^## /, '')}\n(사용자가 고친 방향에서 말투·호칭·표기 규칙을 읽어내 노트에 반영해)\n` : ''}
+${known.length ? `- 이미 단어장에 있는 원문은 제외: ${known.join(', ')}\n` : ''}${previousNotes?.trim() ? `\n# 기존 노트 (아래 대사를 반영해 갱신해. 아래 대사에 안 나온 표기도 지우지 말고 유지하고, 300자를 넘으면 덜 중요한 것부터 줄여. 인물별 말투·호칭이 적혀 있으면 characters로 옮겨)\n${previousNotes.trim()}\n` : ''}${previousCharacters.length ? `\n# 지금 말투표 (아래 대사로 새로 확인된 것만 고쳐서, 이름 표기는 그대로 써서 돌려줘. "(고정)" 줄은 사용자가 정한 것이니 바꾸지 마)\n${voiceRows(previousCharacters)}\n` : ''}${correctionSection ? `\n# ${correctionSection.replace(/^## /, '')}\n(사용자가 고친 방향에서 말투·호칭·표기 규칙을 읽어내 노트와 말투표에 반영해)\n` : ''}
 # 반영할 대사 (원문 → 번역)
 ${pairs.map(p => `- ${p.original || '(원문 없음)'} → ${p.translated}`).join('\n')}`;
 }

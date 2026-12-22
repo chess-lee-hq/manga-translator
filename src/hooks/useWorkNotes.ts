@@ -14,12 +14,15 @@ export function useWorkNotes(workName: string) {
   }
   const notes = state.workName === workName ? state.notes : loadWorkNotes(workName);
 
-  const saveNotes = (text: string, pageCount?: number, coveredPages?: string[]) => {
-    const covered = coveredPages ?? notes?.coveredPages;
+  /** 넘기지 않은 항목은 지금 값을 유지 */
+  const saveNotes = (patch: Partial<Omit<WorkNotes, 'updatedAt'>>) => {
+    const covered = patch.coveredPages ?? notes?.coveredPages;
+    const characters = patch.characters ?? notes?.characters;
     const next: WorkNotes = {
-      text,
-      pageCount: pageCount ?? notes?.pageCount ?? 0,
+      text: patch.text ?? notes?.text ?? '',
+      pageCount: patch.pageCount ?? notes?.pageCount ?? 0,
       updatedAt: new Date().toISOString(),
+      ...(characters?.length ? { characters } : {}),
       ...(covered ? { coveredPages: covered } : {}),
     };
     saveWorkNotes(workName, next);

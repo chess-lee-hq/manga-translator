@@ -158,6 +158,19 @@ export const OPENAI_WORK_NOTES_SCHEMA = {
     type: 'object',
     properties: {
       notes: { type: 'string' },
+      characters: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            speech: { type: 'string', description: '말투' },
+            calls: { type: 'string', description: '누구를 뭐라고 부르는지' },
+          },
+          required: ['name', 'speech', 'calls'],
+          additionalProperties: false,
+        },
+      },
       glossary: {
         type: 'array',
         items: {
@@ -171,7 +184,7 @@ export const OPENAI_WORK_NOTES_SCHEMA = {
         },
       },
     },
-    required: ['notes', 'glossary'],
+    required: ['notes', 'characters', 'glossary'],
     additionalProperties: false,
   },
 } as const;

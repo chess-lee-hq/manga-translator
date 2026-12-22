@@ -128,7 +128,7 @@ describe('작품 노트·문장 재번역도 같은 엔진으로 처리한다', 
 
     const result = await summarizeWorkNotesOpenAI('terra', 'sk-test', [{ original: 'あ', translated: '가' }], '- 기존 노트', '', ['リョウ']);
 
-    expect(result).toEqual({ notes: '- 주인공: 반말', glossary: [{ original: '雷神流', translated: '뇌신류' }] });
+    expect(result).toEqual({ notes: '- 주인공: 반말', characters: [], glossary: [{ original: '雷神流', translated: '뇌신류' }] });
     expect(realCalls(fetchMock)).toHaveLength(1);
     expect(sentBody(fetchMock).response_format.type).toBe('json_schema');
     expect(sentBody(fetchMock).response_format.json_schema.strict).toBe(true);
@@ -137,15 +137,24 @@ describe('작품 노트·문장 재번역도 같은 엔진으로 처리한다', 
     expect(prompt).toContain('이미 단어장에 있는 원문은 제외: リョウ');
   });
 
+  it('인물별 말투표를 함께 받고, 지금 표(고정 표시 포함)를 보낸다', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(okResponse('{"notes":"","characters":[{"name":"료","speech":"거친 반말","calls":"스승→영감","locked":true}],"glossary":[]}'));
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await summarizeWorkNotesOpenAI('terra', 'sk-test', [{ original: 'あ', translated: '가' }], '', '', [], [{ name: '켄', speech: '존댓말', calls: '', locked: true }]);
+    expect(result.characters).toEqual([{ name: '료', speech: '거친 반말', calls: '스승→영감' }]);
+    expect(sentPrompt(fetchMock)).toContain('- 켄 | 말투: 존댓말 | (고정)');
+    expect(sentBody(fetchMock).response_format.json_schema.schema.required).toContain('characters');
+  });
+
   it('모델이 JSON 형식을 어기면 응답 전체를 노트로 쓴다', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okResponse('- 주인공: 반말')));
-    expect(await summarizeWorkNotesOpenAI('terra', 'sk-test', [{ original: 'あ', translated: '가' }])).toEqual({ notes: '- 주인공: 반말', glossary: [] });
+    expect(await summarizeWorkNotesOpenAI('terra', 'sk-test', [{ original: 'あ', translated: '가' }])).toEqual({ notes: '- 주인공: 반말', characters: [], glossary: [] });
   });
 
   it('대사가 없으면 요청하지 않고 기존 노트를 유지한다', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    expect(await summarizeWorkNotesOpenAI('terra', 'sk-test', [], '- 기존 노트')).toEqual({ notes: '- 기존 노트', glossary: [] });
+    expect(await summarizeWorkNotesOpenAI('terra', 'sk-test', [], '- 기존 노트')).toEqual({ notes: '- 기존 노트', characters: [], glossary: [] });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

@@ -1,6 +1,7 @@
 import type { GridTranslationResult, RawTranslationResult } from './gemini';
 import { parseJsonResponse } from './prompt';
 import { sortMangaBoxesByTier } from './readingOrder';
+import type { CharacterVoice } from './characterVoices';
 import { parseWorkNotesResponse, type WorkNotesResult } from './glossaryCandidates';
 import {
   fullPageToResult, gridResponseToResults, OPENAI_FULL_PAGE_SCHEMA, OPENAI_GRID_SCHEMA, OPENAI_POLISH_SCHEMA, OPENAI_WORK_NOTES_SCHEMA,
@@ -332,12 +333,13 @@ export async function summarizeWorkNotesOpenAI(
   previousNotes?: string,
   correctionSection?: string,
   existingGlossary: string[] = [],
+  previousCharacters: CharacterVoice[] = [],
 ): Promise<WorkNotesResult> {
-  if (pairs.length === 0) return { notes: previousNotes?.trim() ?? '', glossary: [] };
+  if (pairs.length === 0) return { notes: previousNotes?.trim() ?? '', characters: [], glossary: [] };
 
   const response = await createChatCompletion(apiKey, {
     model: modelFor(openAiVersion),
-    messages: [{ role: 'user', content: buildWorkNotesPrompt(pairs, previousNotes, correctionSection, existingGlossary) }],
+    messages: [{ role: 'user', content: buildWorkNotesPrompt(pairs, previousNotes, correctionSection, existingGlossary, previousCharacters) }],
     response_format: { type: 'json_schema', json_schema: OPENAI_WORK_NOTES_SCHEMA },
   }, '작품 노트 정리 (+단어장 후보)');
 

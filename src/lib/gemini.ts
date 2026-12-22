@@ -6,6 +6,7 @@ import {
   buildFullPagePrompt, buildGridPrompt, buildPolishPrompt, buildRetranslatePrompt, buildShortenPrompt, buildWorkNotesPrompt,
   type PolishLine, type PromptContextOptions,
 } from './translationPrompt';
+import type { CharacterVoice } from './characterVoices';
 import { parseWorkNotesResponse, type WorkNotesResult } from './glossaryCandidates';
 import { assertHeaderSafeApiKey, toFriendlyError, withRetry } from './retry';
 import { isUnsupportedParameterError, markReasoningControlUnsupported, shouldReduceReasoning } from './requestTuning';
@@ -248,12 +249,13 @@ export async function summarizeWorkNotes(
   previousNotes?: string,
   correctionSection?: string,
   existingGlossary: string[] = [],
+  previousCharacters: CharacterVoice[] = [],
 ): Promise<WorkNotesResult> {
-  if (pairs.length === 0) return { notes: previousNotes?.trim() ?? '', glossary: [] };
+  if (pairs.length === 0) return { notes: previousNotes?.trim() ?? '', characters: [], glossary: [] };
 
   const response = await generateContent(apiKey, {
     model: modelNameFor(geminiVersion),
-    contents: buildWorkNotesPrompt(pairs, previousNotes, correctionSection, existingGlossary),
+    contents: buildWorkNotesPrompt(pairs, previousNotes, correctionSection, existingGlossary, previousCharacters),
     config: {
       temperature: 0.2,
       responseMimeType: 'application/json',
@@ -261,6 +263,14 @@ export async function summarizeWorkNotes(
         type: Type.OBJECT,
         properties: {
           notes: { type: Type.STRING },
+          characters: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: { name: { type: Type.STRING }, speech: { type: Type.STRING }, calls: { type: Type.STRING } },
+              required: ['name', 'speech', 'calls'],
+            },
+          },
           glossary: {
             type: Type.ARRAY,
             items: {
@@ -270,7 +280,7 @@ export async function summarizeWorkNotes(
             },
           },
         },
-        required: ['notes', 'glossary'],
+        required: ['notes', 'characters', 'glossary'],
       },
     },
   }, '작품 노트 정리 (+단어장 후보)');

@@ -4,7 +4,7 @@ import { filterCandidates, mergeCandidates, parseWorkNotesResponse } from './glo
 describe('parseWorkNotesResponse', () => {
   it('JSON 응답에서 노트와 후보를 꺼낸다', () => {
     const r = parseWorkNotesResponse('{"notes":"- 료: 반말","glossary":[{"original":"雷神流","translated":"뇌신류"},{"bad":1}]}');
-    expect(r).toEqual({ notes: '- 료: 반말', glossary: [{ original: '雷神流', translated: '뇌신류' }] });
+    expect(r).toEqual({ notes: '- 료: 반말', characters: [], glossary: [{ original: '雷神流', translated: '뇌신류' }] });
   });
 
   it('코드펜스로 감싼 JSON도 읽는다', () => {
@@ -12,7 +12,7 @@ describe('parseWorkNotesResponse', () => {
   });
 
   it('JSON이 아니면 응답 전체를 노트로 쓰고 후보는 없다 (예전 형식 호환)', () => {
-    expect(parseWorkNotesResponse('- 주인공: 반말\n- 스승: 존댓말')).toEqual({ notes: '- 주인공: 반말\n- 스승: 존댓말', glossary: [] });
+    expect(parseWorkNotesResponse('- 주인공: 반말\n- 스승: 존댓말')).toEqual({ notes: '- 주인공: 반말\n- 스승: 존댓말', characters: [], glossary: [] });
   });
 });
 
