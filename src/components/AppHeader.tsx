@@ -247,7 +247,7 @@ export function AppHeader(props: AppHeaderProps) {
             </button>
             <button
               onClick={onOpenReview}
-              title={reviewCount > 0 ? `검수 — 검토 표시가 남은 말풍선 ${reviewCount}개 · 일관성 검사` : '검수 — 검토 목록 · 일관성 검사'}
+              title={reviewCount > 0 ? `검수 — 검토 표시가 남은 말풍선 ${reviewCount}개 · 일관성 검사 · 대사 찾기·바꾸기` : '검수 — 검토 목록 · 일관성 검사 · 대사 찾기·바꾸기'}
               className={`${actionButton} relative bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100`}
             >
               <ClipboardCheck size={14} /> <span className={WIDE_LABEL}>검수</span>

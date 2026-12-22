@@ -8,7 +8,7 @@ import {
 import { MangaViewer } from './components/MangaViewer';
 import { PageNavigator } from './components/PageNavigator';
 import { ScriptPanel } from './components/ScriptPanel';
-import type { ReviewItem, TranslationChange } from './components/ReviewHubModal';
+import type { ReviewItem, ReviewTab, TranslationChange } from './components/ReviewHubModal';
 import type { LineRef } from './lib/consistency';
 import type { PolishProposal } from './lib/polish';
 import { useDriveSync } from './hooks/useDriveSync';
@@ -107,6 +107,7 @@ function App() {
   const [isWorkNotesOpen, setIsWorkNotesOpen] = useState(false);
   const [isUsageOpen, setIsUsageOpen] = useState(false);
   const [isReviewOpen, setIsReviewOpen] = useState(false);
+  const [reviewTab, setReviewTab] = useState<ReviewTab>('review');
   const [isStorageOpen, setIsStorageOpen] = useState(false);
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const [localOcr, setLocalOcr] = useState(isLocalOcrEnabled);
@@ -623,12 +624,13 @@ function App() {
       .map(r => ({ imgIndex, key, id: r.id, review: r.review!, originalText: r.original_text, translatedText: r.translated_text, ocrText: r.ocr_text }));
   });
 
-  /** 일관성 검사·다듬기에서 번역을 한꺼번에 바꿀 때 */
+  /** 일관성 검사·찾기·다듬기에서 번역을 한꺼번에 바꿀 때 (되돌리기 한 번에 모두 되돌아감) */
   const handleApplyChanges = (changes: TranslationChange[]) => {
     const byKey = new Map<string, Map<string, string>>();
     changes.forEach(change => byKey.set(change.key, (byKey.get(change.key) ?? new Map()).set(change.id, change.translated)));
+    const undoGroup = crypto.randomUUID();
     byKey.forEach((updates, key) => {
-      updatePageResults(key, results => results.map(r => (updates.has(r.id) ? { ...r, translated_text: normalizeEllipsis(updates.get(r.id)!) } : r)));
+      updatePageResults(key, results => results.map(r => (updates.has(r.id) ? { ...r, translated_text: normalizeEllipsis(updates.get(r.id)!) } : r)), { undoable: true, undoGroup });
     });
   };
 
@@ -1103,6 +1105,9 @@ function App() {
 
       {isReviewOpen && (
         <ReviewHubModal
+          initialTab={reviewTab}
+          onTabChange={setReviewTab}
+          onUndoChanges={undo}
           reviewItems={reviewItems}
           pages={consistencyPages}
           glossary={glossary}

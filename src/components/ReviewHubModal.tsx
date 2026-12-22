@@ -7,6 +7,7 @@ import {
 import type { PolishState } from '../hooks/usePolishPass';
 import type { PolishProposal } from '../lib/polish';
 import { PolishPanel } from './PolishPanel';
+import { SearchPanel } from './SearchPanel';
 
 export interface ReviewItem {
   /** 0부터 시작하는 페이지 번호 */
@@ -26,10 +27,12 @@ export interface TranslationChange {
   translated: string;
 }
 
-export type ReviewTab = 'review' | 'consistency' | 'polish';
+export type ReviewTab = 'review' | 'consistency' | 'polish' | 'search';
 
 interface ReviewHubModalProps {
   initialTab?: ReviewTab;
+  /** 페이지로 갔다가 다시 열 때 보던 탭으로 열도록 */
+  onTabChange: (tab: ReviewTab) => void;
   reviewItems: ReviewItem[];
   pages: ConsistencyPage[];
   glossary: Record<string, string>;
@@ -39,6 +42,8 @@ interface ReviewHubModalProps {
   /** 이미지에서 고해상도로 다시 읽기 (다른 엔진) */
   onReread: (imgIndex: number, id: string) => void;
   onApplyChanges: (changes: TranslationChange[]) => void;
+  /** 방금 한꺼번에 바꾼 것을 되돌리기 */
+  onUndoChanges: () => void;
   /** 단어장을 지키도록 이 줄들만 다시 번역 (메인 엔진, 텍스트만) */
   onRetranslateLines: (refs: LineRef[]) => void;
   onAddToGlossary: (original: string, translated: string) => void;
@@ -60,11 +65,12 @@ const GLOSSARY_MAX_LENGTH = 10;
  * 검수 창: 번역을 사람이 손볼 곳을 모아 봅니다.
  * - 검토 목록: 자동 재요청 뒤에도 확신할 수 없어 "검토" 표시가 남은 말풍선
  * - 일관성 검사: 같은 원문이 다르게 번역된 곳, 단어장 표기를 지키지 않은 곳 (API 요청 없이 바로 계산)
+ * - 찾기·바꾸기: 이름·호칭을 작품 전체에서 찾아 한꺼번에 바꿈 (API 요청 없음)
  * - 다듬기: 번역이 끝난 대사를 텍스트만 모아 한 번 더 감수받고 제안을 골라 적용
  */
 export function ReviewHubModal(props: ReviewHubModalProps) {
   const {
-    initialTab = 'review', reviewItems, pages, glossary, workKey, onJump, onDismissReview, onReread, onApplyChanges, onRetranslateLines, onAddToGlossary,
+    initialTab = 'review', onTabChange, onUndoChanges, reviewItems, pages, glossary, workKey, onJump, onDismissReview, onReread, onApplyChanges, onRetranslateLines, onAddToGlossary,
     polish, mainEngineLabel, onStartPolish, onApplyPolish, onDiscardPolish, onClose,
   } = props;
   const [tab, setTab] = useState<ReviewTab>(initialTab);
@@ -87,6 +93,7 @@ export function ReviewHubModal(props: ReviewHubModalProps) {
   const tabs: [ReviewTab, string, number][] = [
     ['review', '검토 목록', reviewItems.length],
     ['consistency', '일관성 검사', consistencyCount],
+    ['search', '찾기·바꾸기', 0],
     ['polish', '다듬기', polish.proposals.length],
   ];
 
@@ -107,7 +114,7 @@ export function ReviewHubModal(props: ReviewHubModalProps) {
           {tabs.map(([value, label, count]) => (
             <button
               key={value}
-              onClick={() => setTab(value)}
+              onClick={() => { setTab(value); onTabChange(value); }}
               className={`px-3 py-1 rounded text-xs font-medium ${tab === value ? 'bg-white text-amber-700 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
             >
               {label} {count > 0 && <span className="ml-0.5 text-[10px] font-bold">{count}</span>}
@@ -147,6 +154,8 @@ export function ReviewHubModal(props: ReviewHubModalProps) {
               )}
             </>
           )}
+
+          {tab === 'search' && <SearchPanel pages={pages} onJump={onJump} onApplyChanges={onApplyChanges} onUndo={onUndoChanges} />}
 
           {tab === 'polish' && (
             <PolishPanel

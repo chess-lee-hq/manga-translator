@@ -13,6 +13,8 @@ interface UpdateOptions {
   createIfMissing?: boolean;
   /** true면 바꾸기 전 상태를 기억해 undo()로 되돌릴 수 있게 함 (영역 수정에서 손으로 한 편집) */
   undoable?: boolean;
+  /** 같은 값으로 이어서 한 편집은 undo() 한 번에 함께 되돌림 (여러 페이지를 한꺼번에 바꿀 때) */
+  undoGroup?: string;
 }
 
 /** 되돌릴 수 있는 편집 횟수 */
@@ -33,7 +35,7 @@ export function useTranslationCache(images: UploadedImage[], workKey: string, on
   const onStorageFullRef = useRef(onStorageFull);
   const cacheRef = useRef(translationCache);
   /** 편집 전 페이지 상태 (최근 것이 뒤) */
-  const undoStackRef = useRef<{ key: string; results: TranslationResult[] }[]>([]);
+  const undoStackRef = useRef<{ group?: string; pages: { key: string; results: TranslationResult[] }[] }[]>([]);
   useEffect(() => {
     cacheRef.current = translationCache;
     loadedKeysRef.current = loadedKeys;
@@ -76,11 +78,14 @@ export function useTranslationCache(images: UploadedImage[], workKey: string, on
 
   /** 한 페이지의 번역 배열을 갱신합니다. updater가 null을 돌려주면 그 페이지 캐시를 지웁니다(다시 자동 번역 대상이 됨). */
   const updatePageResults = (key: string, updater: (results: TranslationResult[]) => TranslationResult[] | null, options: UpdateOptions = {}) => {
-    const { persist: shouldPersist = true, createIfMissing = false, undoable = false } = options;
+    const { persist: shouldPersist = true, createIfMissing = false, undoable = false, undoGroup } = options;
     const before = cacheRef.current[key];
     if (undoable && before) {
-      undoStackRef.current.push({ key, results: before });
-      if (undoStackRef.current.length > UNDO_LIMIT) undoStackRef.current.shift();
+      const stack = undoStackRef.current;
+      const last = stack[stack.length - 1];
+      if (undoGroup && last?.group === undoGroup) last.pages.push({ key, results: before });
+      else stack.push({ group: undoGroup, pages: [{ key, results: before }] });
+      if (stack.length > UNDO_LIMIT) stack.shift();
     }
     setTranslationCache(prev => {
       const current = prev[key] ?? (createIfMissing ? [] : undefined);
@@ -129,17 +134,17 @@ export function useTranslationCache(images: UploadedImage[], workKey: string, on
   };
 
   /**
-   * 가장 최근의 되돌릴 수 있는 편집을 취소하고 그 페이지의 키를 돌려줍니다 (되돌릴 게 없으면 null).
+   * 가장 최근의 되돌릴 수 있는 편집을 취소하고 그 페이지(여럿이면 첫 페이지)의 키를 돌려줍니다 (되돌릴 게 없으면 null).
    * 페이지 단위로 편집 전 상태로 돌리므로, 그 뒤 같은 페이지에 들어온 자동 변경(다시 번역 결과 등)도 함께 돌아갑니다.
    */
   const undo = (): string | null => {
     while (undoStackRef.current.length > 0) {
-      const { key, results } = undoStackRef.current.pop()!;
       // 그사이 닫았거나 번역 기록을 지운 페이지는 건너뜀
-      if (!cacheRef.current[key]) continue;
-      persist(key, results);
-      setTranslationCache(prev => (prev[key] ? { ...prev, [key]: results } : prev));
-      return key;
+      const pages = undoStackRef.current.pop()!.pages.filter(page => cacheRef.current[page.key]);
+      if (pages.length === 0) continue;
+      pages.forEach(({ key, results }) => persist(key, results));
+      setTranslationCache(prev => ({ ...prev, ...Object.fromEntries(pages.filter(p => prev[p.key]).map(p => [p.key, p.results])) }));
+      return pages[0].key;
     }
     return null;
   };
