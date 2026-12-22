@@ -141,12 +141,3 @@ export function planGridImages(
   // 칸 하나도 하한을 못 맞추는 크기면(cellSize가 너무 작음) 하한 없이 한 장
   return best?.plan ?? [{ count: cellCount, columns: chooseGridColumns(cellCount, cellSize) }];
 }
-
-/** 배치의 추정 이미지 토큰 합 */
-export function estimatePlanTokens(plan: GridImagePlan[], cellSize: number, engine: GridEngine = 'openai'): number {
-  return plan.reduce((sum, { count, columns }) => {
-    const width = columns * cellSize;
-    const height = Math.ceil(count / columns) * cellSize;
-    return sum + (engine === 'openai' ? estimateVisionTokens(width, height) : estimateGeminiImageTokens(width, height));
-  }, 0);
-}

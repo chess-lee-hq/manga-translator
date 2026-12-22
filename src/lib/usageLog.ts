@@ -107,11 +107,6 @@ export function recordUsage(record: UsageRecord) {
   notify();
 }
 
-/** 이번 세션의 엔진별 합계 */
-export function getUsageTotals(): Record<UsageProvider, UsageTotals> {
-  return { gemini: { ...byProvider.gemini }, openai: { ...byProvider.openai } };
-}
-
 /** 모델별 합계 — session: 앱을 연 뒤부터 / work: 지금 작품에서 지금까지 */
 export function getUsageByModel(scope: 'session' | 'work'): Record<string, UsageTotals> {
   if (scope === 'session') return structuredClone(sessionByModel);

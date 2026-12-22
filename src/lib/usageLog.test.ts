@@ -4,7 +4,7 @@ import { MemoryStorage } from './testing/memoryStorage';
 vi.stubGlobal('localStorage', new MemoryStorage());
 import {
   loadModelPrices,
-  clearWorkUsage, estimateCost, getUsageByModel, getUsageTotals, recordUsage, resetUsageTotals, setUsageWork, sumUsage,
+  clearWorkUsage, estimateCost, getUsageByModel, recordUsage, resetUsageTotals, setUsageWork, sumUsage,
 } from './usageLog';
 
 const record = (model: string, inputTokens: number, outputTokens: number, extra: { cached?: number; reasoning?: number } = {}) =>
@@ -26,14 +26,14 @@ describe('recordUsage', () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
   });
 
-  it('제공자별로 호출 수와 토큰을 누적한다', () => {
+  it('모델별로 호출 수와 토큰을 누적한다', () => {
     record('gemini-3.6-flash', 1000, 50);
     record('gemini-3.6-flash', 500, 20, { reasoning: 10 });
     record('gpt-5.6-terra', 300, 100, { cached: 200 });
 
-    expect(getUsageTotals()).toEqual({
-      gemini: { calls: 2, inputTokens: 1500, cachedInputTokens: 0, cacheWriteTokens: 0, outputTokens: 70, reasoningTokens: 10 },
-      openai: { calls: 1, inputTokens: 300, cachedInputTokens: 200, cacheWriteTokens: 0, outputTokens: 100, reasoningTokens: 0 },
+    expect(getUsageByModel('session')).toEqual({
+      'gemini-3.6-flash': { calls: 2, inputTokens: 1500, cachedInputTokens: 0, cacheWriteTokens: 0, outputTokens: 70, reasoningTokens: 10 },
+      'gpt-5.6-terra': { calls: 1, inputTokens: 300, cachedInputTokens: 200, cacheWriteTokens: 0, outputTokens: 100, reasoningTokens: 0 },
     });
   });
 
@@ -62,7 +62,7 @@ describe('recordUsage', () => {
   it('초기화하면 0으로 돌아간다', () => {
     record('gpt-5.6-terra', 10, 5);
     resetUsageTotals();
-    expect(getUsageTotals().openai).toEqual({ calls: 0, inputTokens: 0, cachedInputTokens: 0, cacheWriteTokens: 0, outputTokens: 0, reasoningTokens: 0 });
+    expect(getUsageByModel('session')).toEqual({});
   });
 });
 

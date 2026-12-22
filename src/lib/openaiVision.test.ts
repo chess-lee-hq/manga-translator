@@ -4,7 +4,7 @@ import { MemoryStorage } from './testing/memoryStorage';
 vi.stubGlobal('localStorage', new MemoryStorage());
 import { resetCacheWarmState, retranslateTextOpenAI, summarizeWorkNotesOpenAI, translateFullPageOpenAI, translateGridImageOpenAI } from './openai';
 import { setPromptCacheScope } from './requestTuning';
-import { getUsageByModel, getUsageTotals, resetUsageTotals } from './usageLog';
+import { getUsageByModel, resetUsageTotals, sumUsage } from './usageLog';
 
 const okResponse = (content: string, usage = { prompt_tokens: 1200, completion_tokens: 90 }) => ({
   ok: true,
@@ -46,8 +46,8 @@ describe('translateGridImageOpenAI (주력 엔진)', () => {
     // 요청은 이 한 번뿐 (다른 엔진을 거치지 않음)
     expect(realCalls(fetchMock)).toHaveLength(1);
     // 캐시 준비 요청 1번 + 본 요청 1번
-    expect(getUsageTotals().openai).toEqual({ calls: 2, inputTokens: 2400, cachedInputTokens: 0, cacheWriteTokens: 0, outputTokens: 180, reasoningTokens: 0 });
-    expect(getUsageTotals().gemini.calls).toBe(0);
+    expect(sumUsage(getUsageByModel('session'))).toEqual({ calls: 2, inputTokens: 2400, cachedInputTokens: 0, cacheWriteTokens: 0, outputTokens: 180, reasoningTokens: 0 });
+    expect(Object.keys(getUsageByModel('session'))).toEqual(['gpt-6.1-terra']);
   });
 
   it('격자가 여러 장이면 한 요청에 순서대로 싣는다', async () => {
@@ -177,7 +177,7 @@ describe('추론 줄이기 (reasoning_effort)', () => {
     vi.stubGlobal('fetch', fetchMock);
     await retranslateTextOpenAI('terra', 'sk-test', '原文');
     expect(sentBody(fetchMock).reasoning_effort).toBeUndefined();
-    expect(getUsageTotals().openai.reasoningTokens).toBe(30);
+    expect(sumUsage(getUsageByModel('session')).reasoningTokens).toBe(30);
   });
 
   it('켜면 low로 보내고, 모델이 거절하면 기억해 두고 설정 없이 다시 보낸다', async () => {
@@ -352,7 +352,7 @@ describe('캐시 경계 (GPT-5.6 이후: 고정 부분 끝에만 캐시 지점)'
     } as any));
     vi.stubGlobal('fetch', fetchMock);
     await translateFullPageOpenAI('terra', 'sk-test', 'data:image/jpeg;base64,A');
-    expect(getUsageTotals().openai.cacheWriteTokens).toBe(1400);
+    expect(sumUsage(getUsageByModel('session')).cacheWriteTokens).toBe(1400);
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  chooseGridColumns, estimateGeminiImageTokens, estimatePlanTokens, estimateVisionTokens, MIN_EFFECTIVE_CELL_PX, openAiDownscale, planGridImages,
+  chooseGridColumns, estimateGeminiImageTokens, estimateVisionTokens, MIN_EFFECTIVE_CELL_PX, openAiDownscale, planGridImages,
 } from './gridLayout';
 
 describe('estimateVisionTokens', () => {
@@ -75,10 +75,9 @@ describe('planGridImages — 칸이 너무 작게 줄지 않는 배치', () => {
     }
   });
 
-  it('칸이 적으면 예전처럼 한 장, 토큰도 그대로', () => {
+  it('칸이 적으면 예전처럼 한 장', () => {
     const plan = planGridImages(6, 300);
-    expect(plan).toHaveLength(1);
-    expect(estimatePlanTokens(plan, 300)).toBe(estimateVisionTokens(2 * 300, 3 * 300));
+    expect(plan).toEqual([{ count: 6, columns: 2 }]);
   });
 
   it('30칸이면 칸당 150px대로 뭉개지던 것을 200px 이상으로 올린다', () => {

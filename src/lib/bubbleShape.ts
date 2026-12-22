@@ -210,17 +210,6 @@ export function detectBubble(
   return closed.shape ? closed : first;
 }
 
-/** 예전 호출 방식: 모양만 (못 찾으면 null) */
-export function detectBubbleShape(
-  region: PixelRegion,
-  box: PixelBox,
-  imageWidth: number,
-  imageHeight: number,
-  others: PixelBox[] = [],
-): BubbleShape | null {
-  return detectBubble(region, box, imageWidth, imageHeight, others).shape;
-}
-
 const fail = (failure: BubbleFailure): BubbleDetection => ({ shape: null, failure });
 
 function detectOnce(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bubbleCapacity, uniformFontTargets, ellipseShapeForBox, fillOutline, fitIntoShape, layoutBubbleOverflow, layoutBubbleText, layoutBubbleVertical, planBubble, splitTranslation, wrapToWidths } from './bubbleLayout';
-import { buildGlyphMask, detectBubble, detectBubbleShape, estimateGlyphSize, NO_BUBBLE_FAILURES, searchRegionFor, type BubbleShape, type PixelBox, type PixelRegion } from './bubbleShape';
+import { buildGlyphMask, detectBubble, estimateGlyphSize, NO_BUBBLE_FAILURES, searchRegionFor, type BubbleShape, type PixelBox, type PixelRegion } from './bubbleShape';
 
 const W = 600;
 const H = 600;
@@ -55,7 +55,7 @@ function canvas(fill = 255) {
     return { data, width: w, height: h, x: rect.xmin, y: rect.ymin };
   };
   const detect = (box: PixelBox, others: PixelBox[] = [], wide = false) =>
-    detectBubbleShape(region(searchRegionFor(box, W, H, wide)), box, W, H, others);
+    detectBubble(region(searchRegionFor(box, W, H, wide)), box, W, H, others).shape;
   const why = (box: PixelBox, others: PixelBox[] = []) =>
     detectBubble(region(searchRegionFor(box, W, H)), box, W, H, others).failure;
   const full = (box: PixelBox, others: PixelBox[] = []) =>
@@ -71,7 +71,7 @@ function canvas(fill = 255) {
 
 const textBox: PixelBox = { xmin: 270, ymin: 240, xmax: 330, ymax: 360 };
 
-describe('detectBubbleShape', () => {
+describe('detectBubble 모양', () => {
   it('테두리가 닫힌 흰 말풍선의 안쪽 모양을 찾는다 (가운데는 넓고 위아래는 좁음)', () => {
     const c = canvas(130); // 회색 그림 배경
     c.ellipse(300, 300, 90, 120, 255, 0);
