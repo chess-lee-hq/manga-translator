@@ -3,7 +3,7 @@ import { AppHeader } from './components/AppHeader';
 import { EmptyState } from './components/EmptyState';
 import type { GlossaryDraft } from './components/GlossaryModal';
 import {
-  DriveModal, GlossaryModal, ImportChoiceModal, preloadDeferred, ReviewHubModal, StorageModal, TranslationOptionsModal, UsageModal, WorkNotesModal,
+  DriveModal, ExportCheckModal, GlossaryModal, ImportChoiceModal, preloadDeferred, ReviewHubModal, StorageModal, TranslationOptionsModal, UsageModal, WorkNotesModal,
 } from './components/deferredModals';
 import { MangaViewer } from './components/MangaViewer';
 import { PageNavigator } from './components/PageNavigator';
@@ -108,6 +108,7 @@ function App() {
   const [pendingBubbleIds, setPendingBubbleIds] = useState<Set<string>>(() => new Set());
   const [glossaryDraft, setGlossaryDraft] = useState<GlossaryDraft | null>(null);
   const [isWorkNotesOpen, setIsWorkNotesOpen] = useState(false);
+  const [isExportCheckOpen, setIsExportCheckOpen] = useState(false);
   const [isUsageOpen, setIsUsageOpen] = useState(false);
   const [isReviewOpen, setIsReviewOpen] = useState(false);
   const [reviewTab, setReviewTab] = useState<ReviewTab>('review');
@@ -697,7 +698,7 @@ function App() {
   const zoomOut = () => setScale(s => Math.max(s - 0.1, 0.5));
 
   // 키보드 단축키 (← 다음 / → 이전 / +·- 확대·축소 / E 영역 수정 / Ctrl·⌘+Z 편집 되돌리기). 창이 떠 있거나 글자를 입력 중이면 무시
-  const isAnyModalOpen = !!glossaryDraft || isWorkNotesOpen || !!pendingImport || !!drive.driveFiles || isUsageOpen || isReviewOpen || isStorageOpen || isOptionsOpen;
+  const isAnyModalOpen = !!glossaryDraft || isWorkNotesOpen || !!pendingImport || !!drive.driveFiles || isUsageOpen || isReviewOpen || isStorageOpen || isOptionsOpen || isExportCheckOpen;
   /** 영역 수정에서 한 편집(삭제·이동·크기·표시 방식·방향·모서리 등)을 하나 되돌리고, 그 페이지가 안 보이면 그 페이지로 이동 */
   const handleUndo = () => {
     const key = undo();
@@ -848,20 +849,15 @@ function App() {
   };
 
   /**
-   * 전체 페이지를 원본 해상도로 합성해 ZIP으로 내보냅니다.
+   * 전체 페이지를 원본 해상도로 합성해 ZIP으로 내보냅니다. (저장 전 점검 창에서 확인한 뒤)
    * 화면을 넘기며 캡처하지 않으므로 자동 번역(과금)을 유발하지 않고, 보기 모드와 무관하게 번역이 입혀집니다.
    */
   const handleExportAll = async () => {
+    setIsExportCheckOpen(false);
     if (allImages.length === 0 || exportProgress) return;
 
     const images = allImages;
     const cache = translationCache;
-    const untranslatedCount = images.filter(img => !translationsOnly(cache[getCacheKey(img.file)] ?? []).length).length;
-    const confirmMsg = `총 ${images.length}장을 번역이 입혀진 고해상도 이미지로 ZIP 저장합니다.`
-      + (untranslatedCount > 0 ? `\n\n⚠️ 아직 번역이 없는 ${untranslatedCount}장은 원본 그대로 들어갑니다. (추가 번역 요청은 하지 않습니다)` : '')
-      + '\n\n진행하시겠습니까?';
-    if (!window.confirm(confirmMsg)) return;
-
     setExportProgress({ done: 0, total: images.length });
     const renderOptions = getRenderOptions();
     try {
@@ -943,7 +939,7 @@ function App() {
         onZoomOut={zoomOut}
         onAddFiles={() => fileInputRef.current?.click()}
         exportProgress={exportProgress}
-        onExportAll={handleExportAll}
+        onExportAll={() => setIsExportCheckOpen(true)}
         isDriveSyncing={drive.isDriveSyncing}
         driveTargetName={driveFileName}
         onSaveToDrive={drive.saveToDrive}
@@ -1172,6 +1168,23 @@ function App() {
           onApplyPolish={handleApplyPolish}
           onDiscardPolish={removeProposals}
           onClose={() => setIsReviewOpen(false)}
+        />
+      )}
+
+      {isExportCheckOpen && (
+        <ExportCheckModal
+          images={allImages}
+          translationCache={translationCache}
+          reviewItems={reviewItems}
+          renderOptions={getRenderOptions()}
+          onJump={(imgIndex, style) => {
+            goToPage(getSpreadStartIndex(allImages, imgIndex, viewMode));
+            setScriptStyle(style);
+            if (style === 'side') setIsEditingBoxes(false);
+            setIsExportCheckOpen(false);
+          }}
+          onExport={handleExportAll}
+          onClose={() => setIsExportCheckOpen(false)}
         />
       )}
 

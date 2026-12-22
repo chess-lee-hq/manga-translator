@@ -37,6 +37,7 @@ function deferred<P extends object>(load: () => Promise<ComponentType<P>>) {
 }
 
 export const DriveModal = deferred(() => import('./DriveModal').then(m => m.DriveModal));
+export const ExportCheckModal = deferred(() => import('./ExportCheckModal').then(m => m.ExportCheckModal));
 export const GlossaryModal = deferred(() => import('./GlossaryModal').then(m => m.GlossaryModal));
 export const ImportChoiceModal = deferred(() => import('./ImportChoiceModal').then(m => m.ImportChoiceModal));
 export const ReviewHubModal = deferred(() => import('./ReviewHubModal').then(m => m.ReviewHubModal));
