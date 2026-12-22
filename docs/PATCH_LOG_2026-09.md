@@ -1740,6 +1740,19 @@ OpenAI 프롬프트 캐시는 **앞부분이 1,024토큰 이상** 이전 요청�
 
 되돌리기: `git revert 12f4a6d`
 
+## 추가 수정 78 — 점검 정리 3가지 + 장면 이미지 번호 (2026-12-22)
+시작 전 태그: `backup/before-cleanup-78`. 항목별 커밋이라 따로 되돌릴 수 있음.
+
+| 커밋 | 내용 |
+|---|---|
+| `083a0a0` | 라이브러리 보안 업데이트 (`npm audit fix`, package-lock만 바뀜, 0건) |
+| `d8b86ff` | 앱에서 안 쓰던 함수 3개 삭제: getUsageTotals · detectBubbleShape · estimatePlanTokens (테스트는 실제 쓰는 함수로 바꿈) |
+| `152e75a` | 첫 로딩 줄이기: 창 8개(`components/deferredModals.tsx`)와 jszip(`lib/zipLibrary.ts`)을 떼어 냄. gzip 185KB → 143KB. 화면이 뜨고 1.5초 뒤 미리 받아 둠 |
+| `f1d6b1b` | 장면 이미지에 격자 칸 번호를 찍음 (`placeSceneMarks`), 프롬프트도 번호 기준으로 |
+
+- 장면 이미지는 여전히 실험 기능: 번호를 넣은 뒤 실제 번역 품질이 나아졌는지는 아직 비교하지 않음
+- 확인: ZIP 불러오기, 창 6개 열고 닫기, 번호 읽힘(512px·384px). 실제 API 호출은 안 함. 테스트 408개, 빌드
+
 ---
 
 ## 이번 패치 범위 밖 (다음 후보)
