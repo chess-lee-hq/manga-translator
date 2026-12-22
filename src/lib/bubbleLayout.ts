@@ -185,6 +185,28 @@ export function wrapToWidths(text: string, widths: number[], measure: (t: string
   return lines;
 }
 
+/**
+ * 줄들의 가운데 x를 한 세로축으로 맞춤. 축은 줄들이 놓일 말풍선 구간 가운데의 (줄 길이) 가중 평균을,
+ * 모든 줄이 안쪽(여백 insetX)에 드는 범위가 있으면 그 범위 안으로 당긴 값.
+ * 그런 범위가 없으면(말풍선이 크게 휘어진 곳) 줄마다 축에서 가장 가까운 안쪽 자리로.
+ * shifts: 줄 끝 문장부호만큼 눈으로 본 가운데를 옮길 값 (그 줄의 안쪽을 넘지 않는 만큼만)
+ */
+export function alignToAxis(widths: number[], spans: [number, number][], insetX: number, shifts: number[] = []): number[] {
+  // 줄마다 가운데가 놓일 수 있는 범위 [lo, hi] (줄이 구간보다 넓으면 구간 가운데 하나)
+  const ranges = widths.map((w, i) => {
+    const mid = (spans[i][0] + spans[i][1]) / 2;
+    const half = Math.max(0, (spans[i][1] - spans[i][0]) / 2 - insetX - w / 2);
+    return [mid - half, mid + half] as const;
+  });
+  // spans는 줄 수보다 많을 수 있음 (줄이 덜 쓰인 배치) — 실제 줄이 놓인 구간만 셈
+  const weights = widths.map(w => Math.max(w, 1e-6));
+  let axis = weights.reduce((sum, w, i) => sum + ((spans[i][0] + spans[i][1]) / 2) * w, 0) / weights.reduce((a, b) => a + b, 0);
+  const lo = Math.max(...ranges.map(r => r[0]));
+  const hi = Math.min(...ranges.map(r => r[1]));
+  if (lo <= hi) axis = Math.min(Math.max(axis, lo), hi);
+  return ranges.map(([rlo, rhi], i) => Math.min(Math.max(axis + (shifts[i] ?? 0), rlo), rhi));
+}
+
 function tryFit(
   text: string,
   shape: PxShape,
@@ -218,12 +240,12 @@ function tryFit(
     }
     return spans;
   };
-  // 줄 끝 문장부호(?·!·.)는 가운데 맞춤에서 빼서 글자가 눈으로 볼 때 가운데에 오게 (말풍선 안쪽을 넘지 않는 만큼만)
-  const placeLine = (line: string, span: [number, number], lineTop: number): BubbleLine => {
-    const room = Math.max(0, (span[1] - span[0] - measureAt(line)) / 2);
-    const shift = Math.max(-room, Math.min(room, opticalShift(line, measureAt)));
-    return { text: line, cx: (span[0] + span[1]) / 2 + shift, top: lineTop };
-  };
+  // 모든 줄을 한 세로축에 가운데 맞춤 (단행본처럼). 줄마다 그 높이의 말풍선 가운데에 놓으면
+  // 말풍선 한쪽이 그림(머리·손)에 먹힌 곳에서 줄이 계단처럼 한쪽으로 밀렸음 → 축 하나를 정하고, 어떤 줄이 그 축으로는
+  // 말풍선 안쪽을 벗어날 때만 그 줄만 안쪽으로 밀어 넣음. 줄 끝 문장부호(?·!·.)는 가운데 맞춤에서 뺌 (말풍선 안쪽 안에서만)
+  const placeLines = (lines: string[], spans: [number, number][], blockTop: number): BubbleLine[] =>
+    alignToAxis(lines.map(measureAt), spans, insetX, lines.map(line => opticalShift(line, measureAt)))
+      .map((cx, i) => ({ text: lines[i], cx, top: blockTop + i * lineHeight }));
   const centeredTop = (count: number) => Math.min(Math.max(shape.centerY - (count * lineHeight) / 2, innerTop), innerBottom - count * lineHeight);
 
   for (let count = 1; count <= maxLines; count++) {
@@ -243,12 +265,88 @@ function tryFit(
       const retop = centeredTop(lines.length);
       const respans = linesAt(retop, lines.length);
       if (respans && lines.every((line, i) => measureAt(line) <= Math.min(respans[i][1] - respans[i][0] - insetX * 2, maxLineWidth) + 0.01)) {
-        return lines.map((line, i) => placeLine(line, respans[i], retop + i * lineHeight));
+        return placeLines(lines, respans, retop);
       }
     }
-    return lines.map((line, i) => placeLine(line, spans[i], top + i * lineHeight));
+    return placeLines(lines, spans, top);
   }
   return null;
+}
+
+/** 계단·쏠림이 이보다 작으면(글자 크기 배수) 그대로 둠 — 보통 말풍선은 배치가 바뀌지 않게 */
+const TIDY = { stagger: 0.25, offCenter: 0.6, minScale: 0.85, maxShiftLines: 2.5, wideLineEm: 7 } as const;
+
+/** 배치가 고르지 않은 정도 (글자 크기 배수). stagger: 줄 가운데들이 벌어진 폭, offCenter: 줄이 그 높이의 말풍선 가운데에서 벗어난 평균 */
+function unevenness(lines: BubbleLine[], shape: PxShape, fontSize: number, lineHeight: number, measure: Measure) {
+  const measureAt = (t: string) => measure(t, fontSize);
+  const centers = lines.map(l => l.cx - opticalShift(l.text, measureAt));
+  let off = 0;
+  lines.forEach((l, i) => {
+    const span = bandSpan(shape, l.top, l.top + lineHeight);
+    if (span) off += Math.abs(centers[i] - (span[0] + span[1]) / 2);
+  });
+  return { stagger: (Math.max(...centers) - Math.min(...centers)) / fontSize, offCenter: off / lines.length / fontSize };
+}
+
+/**
+ * 말풍선 한쪽이 그림에 가려 줄이 계단처럼 밀리거나 한쪽으로 쏠린 배치만 다시 찾음:
+ * 글 덩어리를 위아래로 옮기고, 줄을 더 좁게 나누고, 글자를 조금(minScale까지) 줄여 본 것 중 가장 고른 것.
+ */
+function tidyLines(text: string, shape: PxShape, found: { fontSize: number; lineHeight: number; lines: BubbleLine[] }, minFont: number, measure: Measure) {
+  const cost = (lines: BubbleLine[], fontSize: number, lineHeight: number) => {
+    const { stagger, offCenter } = unevenness(lines, shape, fontSize, lineHeight, measure);
+    const middle = (lines[0].top + lines[lines.length - 1].top + lineHeight) / 2;
+    return stagger * 3 + offCenter + (Math.abs(middle - shape.centerY) / lineHeight) * 0.4 + (1 - fontSize / found.fontSize) * 6;
+  };
+  const now = unevenness(found.lines, shape, found.fontSize, found.lineHeight, measure);
+  if (found.lines.length < 2 || (now.stagger <= TIDY.stagger && now.offCenter <= TIDY.offCenter)) return found;
+
+  let best = found;
+  let bestCost = cost(found.lines, found.fontSize, found.lineHeight);
+  const lineHeightEm = found.lineHeight / found.fontSize;
+  const maxLines = Math.max(BUBBLE_FIT.narrowMaxLines, found.lines.length);
+  const longest = Math.max(...text.split(/\s+/).map(word => measure(word, 1)));
+  for (let scale = 1; scale >= TIDY.minScale - 1e-6; scale -= 0.05) {
+    const fontSize = found.fontSize * scale;
+    if (fontSize < minFont - 1e-6) break;
+    const lineHeight = fontSize * lineHeightEm;
+    const insetX = fontSize * BUBBLE_FIT.insetXEm;
+    const insetY = fontSize * BUBBLE_FIT.insetYEm;
+    const innerTop = shape.top + insetY;
+    const innerBottom = shape.top + shape.rows.length * shape.rowHeight - insetY;
+    const measureAt = (t: string) => measure(t, fontSize);
+    // 줄을 조금 넓게 쓰면 줄 수가 줄어 가려지지 않은 쪽에 모아 놓을 수 있음
+    const caps = [BUBBLE_FIT.narrowLineEm, TIDY.wideLineEm].map(em => Math.max(em, longest) * fontSize);
+    for (let count = 2; count <= maxLines; count++) {
+      for (let shift = -TIDY.maxShiftLines; shift <= TIDY.maxShiftLines; shift += 0.5) {
+        const top = shape.centerY - (count * lineHeight) / 2 + shift * lineHeight;
+        if (top < innerTop || top + count * lineHeight > innerBottom) continue;
+        const spans: [number, number][] = [];
+        for (let i = 0; i < count; i++) {
+          const span = bandSpan(shape, top + i * lineHeight, top + (i + 1) * lineHeight);
+          if (!span || span[1] - span[0] - insetX * 2 < fontSize * 2) break;
+          spans.push(span);
+        }
+        if (spans.length < count) continue;
+        const own = spans.map(s => s[1] - s[0] - insetX * 2);
+        // 모든 줄에 공통인 세로 기둥 폭으로도 나눠 봄 (이러면 반드시 한 축에 맞음)
+        const column = Math.min(...spans.map(s => s[1])) - Math.max(...spans.map(s => s[0])) - insetX * 2;
+        for (const widths of caps.flatMap(cap => [own.map(w => Math.min(w, cap)), own.map(() => Math.min(column, cap))])) {
+          if (widths[0] <= 0) continue;
+          const wrapped = balancedWrap(text, widths, measureAt, false);
+          if (!wrapped || wrapped.length !== count) continue;
+          const xs = alignToAxis(wrapped.map(measureAt), spans, insetX, wrapped.map(line => opticalShift(line, measureAt)));
+          const lines = wrapped.map((line, i) => ({ text: line, cx: xs[i], top: top + i * lineHeight }));
+          const c = cost(lines, fontSize, lineHeight);
+          if (c < bestCost - 1e-6) {
+            best = { fontSize, lineHeight, lines };
+            bestCost = c;
+          }
+        }
+      }
+    }
+  }
+  return best;
 }
 
 /** 글자 폭은 글자 크기에 비례하므로 조각마다 한 번만 재고 크기만 곱함 (배치 탐색 중 수천 번 재는 비용 절약) */
@@ -304,13 +402,13 @@ export function layoutBubbleText(
     const cap = Math.max(fontSize * BUBBLE_FIT.narrowLineEm, longestWord * fontSize);
     const lines = tryFit(trimmed, base, fontSize, BUBBLE_FIT.lineHeights[0], measureFast, false, cap);
     if (lines && lines.length > BUBBLE_FIT.narrowMaxLines) break;
-    if (lines) return { fontSize, lineHeight: fontSize * BUBBLE_FIT.lineHeights[0], lines, fill: fillOf(base), overflow: false };
+    if (lines) return { ...tidyLines(trimmed, base, { fontSize, lineHeight: fontSize * BUBBLE_FIT.lineHeights[0], lines }, minFont, measureFast), fill: fillOf(base), overflow: false };
   }
 
   // 2) 안 되면 말풍선 폭을 다 쓰는 배치. 어절을 중간에서 자르지 않는 배치를 먼저 찾아보고, 안 될 때만 글자 단위로 자름
   for (const allowBreakWord of allowBreakWords ? [false, true] : [false]) {
     const fit = attempt(base, allowBreakWord);
-    if (fit) return { ...fit, fill: fillOf(base), overflow: false };
+    if (fit) return { ...tidyLines(trimmed, base, fit, minFont, measureFast), fill: fillOf(base), overflow: false };
   }
 
   // 3) 최소 글자로 여백만 줄이면 말풍선 안에 들어가는 좁은 말풍선 (넘침 표시를 띄우지 않도록)
