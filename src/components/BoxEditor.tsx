@@ -1,5 +1,6 @@
 import { ArrowLeftRight, ArrowUpDown, MessageCircle, ScanText, Scissors, Square, Tag, Trash2, Undo2 } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
+import { dragBox } from '../lib/dragBox';
 
 interface BoxEditorProps {
   initialBox: [number, number, number, number];
@@ -106,21 +107,11 @@ export function BoxEditor({
   };
 
   const handlePointerMove = (e: PointerEvent) => {
-    if (!wrapperRef.current || !wrapperRef.current.parentElement) return;
-    const rect = wrapperRef.current.parentElement.getBoundingClientRect();
-    const dx = ((e.clientX - startPos.current.x) / rect.width) * 1000;
-    const dy = ((e.clientY - startPos.current.y) / rect.height) * 1000;
-
-    let newBox = [...startBox.current] as [number, number, number, number];
-    if (isDragging.current) {
-      newBox[0] += dy;
-      newBox[1] += dx;
-      newBox[2] += dy;
-      newBox[3] += dx;
-    } else if (isResizing.current) {
-      newBox[2] = Math.max(newBox[0] + 10, newBox[2] + dy);
-      newBox[3] = Math.max(newBox[1] + 10, newBox[3] + dx);
-    }
+    // 위치(%)의 기준인 페이지 요소. 바로 위 부모는 크기 없는 묶음(display: contents)일 수 있어 쓰면 안 됨
+    const page = wrapperRef.current?.offsetParent;
+    if (!page) return;
+    const newBox = dragBox(startBox.current, isDragging.current ? 'move' : 'resize', e.clientX - startPos.current.x, e.clientY - startPos.current.y, page.getBoundingClientRect());
+    if (!newBox) return;
     // 놓는 순간(pointerup)에 화면이 다시 그려지기 전이어도 마지막 위치가 저장되도록 바로 기억 (빠르게 끌어 놓으면 옮긴 위치가 저장되지 않았음)
     boxRef.current = newBox;
     setBox(newBox);
