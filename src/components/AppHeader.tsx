@@ -1,4 +1,4 @@
-import { ArrowLeftRight, ClipboardCheck, BarChart3, BookOpen, Database, Settings2, Bot, Cloud, Cpu, Download, GripVertical, Image as ImageIcon, Key, Layers, Loader2, NotebookPen, PanelRight, Upload, X, Zap, ZapOff, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowLeftRight, ClipboardCheck, BarChart3, BookOpen, Database, Eye, Settings2, Bot, Cloud, Cpu, Download, GripVertical, Image as ImageIcon, Key, Layers, Loader2, NotebookPen, PanelRight, Upload, X, Zap, ZapOff, ZoomIn, ZoomOut } from 'lucide-react';
 import type { GeminiVersion, MainEngine, OpenAiVersion, ScriptStyle, ViewMode } from '../types';
 import { formatTokens, getUsageByModel, sumUsage } from '../lib/usageLog';
 import { useUsageVersion } from '../hooks/useUsageVersion';
@@ -13,6 +13,9 @@ interface AppHeaderProps {
   onScriptStyleChange: (style: ScriptStyle) => void;
   isEditingBoxes: boolean;
   onToggleEditingBoxes: () => void;
+  /** 원문 잠깐 보기: 누르고 있는 동안만 true */
+  isPeeking: boolean;
+  onPeek: (peeking: boolean) => void;
   scale: number;
   onZoomIn: () => void;
   onZoomOut: () => void;
@@ -127,7 +130,7 @@ function EngineSlot<V extends string>({
 
 export function AppHeader(props: AppHeaderProps) {
   const {
-    loadedFilename, imageCount, viewMode, onToggleViewMode, scriptStyle, onScriptStyleChange, isEditingBoxes, onToggleEditingBoxes,
+    loadedFilename, imageCount, viewMode, onToggleViewMode, scriptStyle, onScriptStyleChange, isEditingBoxes, onToggleEditingBoxes, isPeeking, onPeek,
     scale, onZoomIn, onZoomOut, onAddFiles, exportProgress, onExportAll, isDriveSyncing, driveTargetName, onSaveToDrive, onOpenGlossary, glossaryCandidateCount, onOpenWorkNotes,
     onOpenStorage, onOpenUsage, onOpenOptions, reviewCount, onOpenReview, onCloseSession, autoTranslate, onToggleAutoTranslate, mainEngine, onSwapEngines,
     openAiVersion, onOpenAiVersionChange, openaiKey, onOpenaiKeyChange, geminiVersion, onGeminiVersionChange, googleKey, onGoogleKeyChange,
@@ -201,6 +204,22 @@ export function AppHeader(props: AppHeaderProps) {
                 }`}
               >
                 <GripVertical size={14} /> <span className={WIDE_LABEL}>영역 수정</span>
+              </button>
+            )}
+
+            {scriptStyle === 'overlay' && (
+              <button
+                onPointerDown={() => onPeek(true)}
+                onPointerUp={() => onPeek(false)}
+                onPointerLeave={() => onPeek(false)}
+                onPointerCancel={() => onPeek(false)}
+                onContextMenu={e => e.preventDefault()}
+                title="원문 잠깐 보기 — 누르고 있는 동안만 번역을 숨깁니다 (단축키 Q)"
+                className={`flex items-center gap-1.5 px-2 py-1 rounded-md transition-colors text-xs font-medium border whitespace-nowrap shrink-0 select-none touch-none ${
+                  isPeeking ? 'bg-amber-50 border-amber-200 text-amber-700' : 'bg-gray-50 border-gray-200 text-gray-700 hover:bg-gray-100'
+                }`}
+              >
+                <Eye size={14} /> <span className={WIDE_LABEL}>원문</span>
               </button>
             )}
 

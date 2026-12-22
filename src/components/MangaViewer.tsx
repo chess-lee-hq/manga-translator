@@ -22,6 +22,8 @@ interface MangaViewerProps {
   scale: number;
   onScaleChange: (updater: (scale: number) => number) => void;
   isEditingBoxes: boolean;
+  /** 원문 잠깐 보기: 덮어쓴 번역·흰 네모를 숨김 */
+  showOriginal: boolean;
   translationCache: TranslationCache;
   hoveredBubble: HoveredBubble | null;
   onHoverBubble: (bubble: HoveredBubble | null) => void;
@@ -82,7 +84,7 @@ function toPageCoords(e: React.PointerEvent<HTMLElement>) {
 }
 
 export function MangaViewer({
-  images, visibleIndices, viewMode, scriptStyle, scale, onScaleChange, isEditingBoxes, translationCache,
+  images, visibleIndices, viewMode, scriptStyle, scale, onScaleChange, isEditingBoxes, showOriginal, translationCache,
   hoveredBubble, onHoverBubble, onBoxChange, onToggleDisplayMode, onSetTextDirection,
   onSetTagPosition, onSetTagScale, onResetTag, onDelete, onSetBubbleFit, onSetCornerRadius, onShorten, onReread, onCreateBox, onCreatePaint, onDeletePaint, onDownloadPage, footer,
 }: MangaViewerProps) {
@@ -296,6 +298,8 @@ export function MangaViewer({
                         draggable={false}
                       />
 
+                      {/* 지웠다 다시 그리지 않고 보이기만 끔 — 누르는 즉시 바뀌고, 편집하던 상태도 남음 */}
+                      <div className="contents" style={showOriginal ? { visibility: 'hidden' } : undefined}>
                       {results.map((result, bubbleIndex) => {
                         // 흰색 덧칠: 그린 자리 그대로 흰 네모 (번역문보다 아래, 대본 보기에서도 보임). 모서리는 처음엔 뾰족, 노란 손잡이로 둥글게
                         if (isPaint(result)) {
@@ -581,6 +585,7 @@ export function MangaViewer({
                           />
                         );
                       })}
+                      </div>
                     </div>
 
                     <button

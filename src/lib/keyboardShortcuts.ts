@@ -1,6 +1,7 @@
 /**
  * 뷰어 키보드 단축키. 일본 만화는 오른쪽에서 왼쪽으로 넘기므로 화면의 페이지 버튼과 같은 방향으로:
  * ← 다음 페이지 / → 이전 페이지 / + 확대 / - 축소 / E 영역 수정 켜기·끄기 / Ctrl(⌘)+Z 말풍선 편집 되돌리기
+ * Q는 누르고 있는 동안만 번역을 숨겨 원문을 보여 줌 (떼는 순간 원래대로 — isPeekKey로 따로 처리)
  */
 export type ShortcutAction = 'next' | 'prev' | 'zoomIn' | 'zoomOut' | 'toggleEdit' | 'undo';
 
@@ -21,6 +22,13 @@ function isTypingTarget(target: EventTarget | null | undefined): boolean {
   const el = target as HTMLElement | null | undefined;
   if (!el || typeof el.tagName !== 'string') return false;
   return ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || !!el.isContentEditable;
+}
+
+/** 원문 잠깐 보기 키(Q)인지. released: 뗄 때는 그사이 조합키나 입력칸으로 바뀌었어도 반드시 풀리도록 키만 봄 */
+export function isPeekKey(event: KeyLike, released = false): boolean {
+  const isQ = event.code === 'KeyQ' || event.key.toLowerCase() === 'q';
+  if (released) return isQ;
+  return isQ && !event.isComposing && !event.ctrlKey && !event.metaKey && !event.altKey && !isTypingTarget(event.target);
 }
 
 export function shortcutFor(event: KeyLike): ShortcutAction | null {

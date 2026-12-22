@@ -42,7 +42,7 @@ import { filterCandidates } from './lib/glossaryCandidates';
 import { buildContextInstruction, collectRecentPairs, collectUnsummarizedPairs, recentPairLimit } from './lib/translationContext';
 import { saveWorkNotes } from './lib/workNotes';
 import { clearLegacyGlossary, loadLegacyGlossary, mergeIntoStoredGlossary } from './lib/glossaryStore';
-import { shortcutFor } from './lib/keyboardShortcuts';
+import { isPeekKey, shortcutFor } from './lib/keyboardShortcuts';
 import { setUsageWork } from './lib/usageLog';
 import { setPromptCacheScope } from './lib/requestTuning';
 import { carryOverWorkData, listKnownWorks, loadWorkAliases, migrateLegacyWorkData, rememberWork, resolveWork, setWorkAlias } from './lib/workIdentity';
@@ -100,6 +100,8 @@ function App() {
   const [scriptStyle, setScriptStyle] = useState<ScriptStyle>('side');
   const [isEditingBoxes, setIsEditingBoxes] = useState(false);
   const [scale, setScale] = useState(1.0);
+  /** 원문 잠깐 보기: Q나 헤더 버튼을 누르고 있는 동안만 덮어쓴 번역을 숨김 */
+  const [isPeeking, setIsPeeking] = useState(false);
   const [hoveredBubble, setHoveredBubble] = useState<HoveredBubble | null>(null);
   // 비동기 번역이 진행 중인 말풍선 id (여러 개 동시 진행 가능)
   const [pendingBubbleIds, setPendingBubbleIds] = useState<Set<string>>(() => new Set());
@@ -698,6 +700,11 @@ function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       const current = shortcutRef.current;
       if (!current.enabled) return;
+      if (isPeekKey(event)) {
+        event.preventDefault();
+        setIsPeeking(true);
+        return;
+      }
       const action = shortcutFor(event);
       if (!action) return;
       event.preventDefault();
@@ -708,8 +715,19 @@ function App() {
       else if (action === 'undo') current.handleUndo();
       else current.toggleEditing();
     };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (isPeekKey(event, true)) setIsPeeking(false);
+    };
+    // 누른 채 다른 창으로 가면 keyup이 오지 않아 번역이 계속 숨겨진 채로 남음
+    const endPeek = () => setIsPeeking(false);
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', endPeek);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', endPeek);
+    };
   }, []);
 
   const handleHoverBubble = (bubble: HoveredBubble | null) => {
@@ -902,6 +920,8 @@ function App() {
         }}
         isEditingBoxes={isEditingBoxes}
         onToggleEditingBoxes={() => setIsEditingBoxes(prev => !prev)}
+        isPeeking={isPeeking}
+        onPeek={setIsPeeking}
         scale={scale}
         onZoomIn={zoomIn}
         onZoomOut={zoomOut}
@@ -979,6 +999,7 @@ function App() {
                 scale={scale}
                 onScaleChange={setScale}
                 isEditingBoxes={isEditingBoxes}
+                showOriginal={isPeeking}
                 translationCache={translationCache}
                 hoveredBubble={hoveredBubble}
                 onHoverBubble={handleHoverBubble}

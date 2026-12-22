@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shortcutFor } from './keyboardShortcuts';
+import { isPeekKey, shortcutFor } from './keyboardShortcuts';
 
 describe('shortcutFor', () => {
   it('만화 넘기는 방향대로 ←는 다음, →는 이전', () => {
@@ -30,5 +30,24 @@ describe('shortcutFor', () => {
     expect(shortcutFor({ key: 'z' })).toBeNull();
     expect(shortcutFor({ key: 'z', metaKey: true, target: { tagName: 'INPUT' } as unknown as EventTarget })).toBeNull();
     expect(shortcutFor({ key: 'e', metaKey: true })).toBeNull();
+  });
+});
+
+describe('isPeekKey (원문 잠깐 보기)', () => {
+  const typing = { tagName: 'INPUT' } as unknown as EventTarget;
+
+  it('Q를 누르면 — 한글 자판에서도', () => {
+    expect(isPeekKey({ key: 'q' })).toBe(true);
+    expect(isPeekKey({ key: 'ㅂ', code: 'KeyQ' })).toBe(true);
+    expect(isPeekKey({ key: 'w', code: 'KeyW' })).toBe(false);
+  });
+
+  it('입력 중이거나 ⌘Q 같은 조합키면 무시', () => {
+    expect(isPeekKey({ key: 'q', target: typing })).toBe(false);
+    expect(isPeekKey({ key: 'q', metaKey: true })).toBe(false);
+  });
+
+  it('뗄 때는 조건과 상관없이 풀린다', () => {
+    expect(isPeekKey({ key: 'q', metaKey: true, target: typing }, true)).toBe(true);
   });
 });
