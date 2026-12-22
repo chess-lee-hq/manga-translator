@@ -128,7 +128,7 @@ export function TranslationOptionsModal({ localOcr, onLocalOcrChange, onClose }:
             </button>
           )}
         </div>
-        <p className="text-[11px] text-gray-400 mt-3">글자 굵기 외의 옵션은 다음 번역 요청부터 적용됩니다. 이미 번역된 페이지는 그대로입니다.</p>
+        <p className="text-[11px] text-gray-400 mt-3">장면 이미지·OCR 교차 검증은 다음 번역부터 적용됩니다. 나머지는 이미 번역된 페이지에도 바로 적용됩니다.</p>
       </div>
     </div>
   );
